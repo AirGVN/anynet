@@ -40,13 +40,21 @@ func TestCostruisci(t *testing.T) {
 }
 
 func TestIstanzaUnica(t *testing.T) {
-	if istanzaEsistente() {
+	if istanzaAttiva() {
 		t.Skip("un Anynet è già in ascolto su questa macchina")
 	}
 	mostrata := make(chan struct{}, 1)
 	ascoltaIstanzeCon(func() { mostrata <- struct{}{} }, func(f func()) { f() })
-	if !istanzaEsistente() {
+	if !istanzaAttiva() {
 		t.Fatal("la seconda istanza dovrebbe trovare la prima")
+	}
+	select {
+	case <-mostrata:
+		t.Fatal("il solo controllo non deve riaprire la finestra")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if !mostraIstanza() {
+		t.Fatal("la richiesta di riapertura dovrebbe riuscire")
 	}
 	select {
 	case <-mostrata:
