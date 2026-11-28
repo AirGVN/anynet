@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -39,17 +40,44 @@ func TestCostruisci(t *testing.T) {
 }
 
 func TestIstanzaUnica(t *testing.T) {
-	if istanzaEsistente() {
+	if istanzaAttiva() {
 		t.Skip("un Anynet è già in ascolto su questa macchina")
 	}
 	mostrata := make(chan struct{}, 1)
 	ascoltaIstanzeCon(func() { mostrata <- struct{}{} }, func(f func()) { f() })
-	if !istanzaEsistente() {
+	if !istanzaAttiva() {
 		t.Fatal("la seconda istanza dovrebbe trovare la prima")
+	}
+	select {
+	case <-mostrata:
+		t.Fatal("il solo controllo non deve riaprire la finestra")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if !mostraIstanza() {
+		t.Fatal("la richiesta di riapertura dovrebbe riuscire")
 	}
 	select {
 	case <-mostrata:
 	case <-time.After(2 * time.Second):
 		t.Fatal("la prima istanza non è stata riportata davanti")
+	}
+}
+
+func TestIcona(t *testing.T) {
+	ic := icona()
+	if ic == nil || len(ic.Content()) < 100 {
+		t.Fatal("icona vuota")
+	}
+	if _, err := png.Decode(bytes.NewReader(ic.Content())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Con ANYNET_ICONA=file.png salva l'icona a 256 px (usata da winres).
+func TestEsportaIcona(t *testing.T) {
+	if f := os.Getenv("ANYNET_ICONA"); f != "" {
+		if err := os.WriteFile(f, disegnaIcona(256), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
