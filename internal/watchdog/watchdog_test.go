@@ -257,3 +257,37 @@ func TestEmail(t *testing.T) {
 		t.Fatalf("email ricevuta:\n%s", msg)
 	}
 }
+
+func TestIntervalli(t *testing.T) {
+	h, err := LeggiLista("192.168.1.20-22 Telecamere, 10.0.0.255-10.0.1.1, 192.168.2.0/30, nas-casa.local NAS")
+	if len(err) != 0 {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range h {
+		got = append(got, x.Indirizzo)
+	}
+	want := []string{"192.168.1.20", "192.168.1.21", "192.168.1.22", "10.0.0.255", "10.0.1.0", "10.0.1.1", "192.168.2.1", "192.168.2.2", "nas-casa.local"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("got %v\nwant %v", got, want)
+	}
+	if h[0].Nome != "Telecamere" || h[len(h)-1].Nome != "NAS" {
+		t.Fatalf("nomi persi: %+v", h)
+	}
+	for _, s := range []string{"10.0.0.0/8", "192.168.1.50-10", "192.168.1.1-300", "1.2.3.4/40"} {
+		if _, e := LeggiLista(s); len(e) != 1 {
+			t.Errorf("%q dovrebbe dare un errore", s)
+		}
+	}
+}
+
+func TestLeggiFile(t *testing.T) {
+	testo := "\ufeffip;nome\r\n# commento\r\n192.168.1.10;NAS di casa\r\n\"192.168.1.11\",\"Stampante\"\r\n192.168.1.12\tTV\r\n192.168.1.13 Router ufficio\r\n192.168.3.1-2\r\n\r\n"
+	h, err := LeggiFile(testo)
+	if len(err) != 0 {
+		t.Fatal(err)
+	}
+	if len(h) != 6 || h[0].Nome != "NAS di casa" || h[1].Nome != "Stampante" || h[2].Nome != "TV" || h[3].Nome != "Router ufficio" || h[5].Indirizzo != "192.168.3.2" {
+		t.Fatalf("host letti male: %+v", h)
+	}
+}
