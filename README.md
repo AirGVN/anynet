@@ -26,6 +26,13 @@ Rendere la diagnostica di rete accessibile: pochi comandi chiari, output leggibi
 
 Su Windows basta fare doppio clic su **Anynet.exe**: si apre una finestra con un campo per l'indirizzo, la scelta delle porte e il pulsante **Scansiona**. I risultati compaiono in una tabella con una breve spiegazione di ogni servizio.
 
+### Speed check
+
+La scheda **Speed check** misura download, upload, latenza, jitter e pacchetti persi.
+
+- **Internet (WAN)**: la velocità si misura con il server pubblico di Cloudflare (`speed.cloudflare.com`), i pacchetti persi con dei ping verso `1.1.1.1`.
+- **Rete locale (LAN)**: senza un secondo PC Anynet misura i pacchetti persi e la latenza verso il router e mostra la velocità *negoziata* dalla scheda di rete (il massimo teorico, non la velocità reale). Per misurare la banda reale avvia Anynet anche su un altro PC della rete, premi **Ricevi test da un altro PC** e scrivi il suo indirizzo nel primo PC. Il test usa la porta TCP 47123 (modificabile dall'ingranaggio); la prima volta Windows chiede di consentirla nel firewall.
+
 ### IP Watchdog
 
 La scheda **IP Watchdog** sorveglia una lista di dispositivi (IP o nomi) e avvisa quando uno smette di rispondere per alcuni controlli di fila, e di nuovo quando torna. Gli avvisi si scelgono con il pulsante **Avvisi…** e si possono attivare insieme: notifica di Windows, suono, finestra in primo piano, email (SMTP), chiamata HTTP (centrali d'allarme, PLC, domotica, con `{ip}`, `{nome}`, `{messaggio}`), Telegram, notifica push sul telefono con [ntfy](https://ntfy.sh) e chat con webhook (Discord, Slack, Teams). Ogni canale ha un pulsante di prova. Con la sorveglianza attiva, chiudere la finestra la nasconde vicino all'orologio invece di fermarla.
