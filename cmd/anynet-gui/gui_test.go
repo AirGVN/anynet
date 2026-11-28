@@ -1,0 +1,55 @@
+package main
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
+)
+
+// TestCostruisci verifica che tutte le schede si costruiscano; con
+// ANYNET_SCREENSHOT=cartella salva anche un'immagine di ogni scheda.
+func TestCostruisci(t *testing.T) {
+	a := test.NewApp()
+	w := test.NewWindow(nil)
+	w.Resize(fyne.NewSize(900, 720))
+	w.SetContent(costruisci(a, w))
+	dir := os.Getenv("ANYNET_SCREENSHOT")
+	tabs := w.Content().(*fyne.Container).Objects[0].(*container.AppTabs)
+	if len(tabs.Items) != 8 {
+		t.Fatalf("attese 8 schede, trovate %d", len(tabs.Items))
+	}
+	for i, it := range tabs.Items {
+		tabs.SelectIndex(i)
+		if dir == "" {
+			continue
+		}
+		f, err := os.Create(filepath.Join(dir, it.Text+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		png.Encode(f, w.Canvas().Capture())
+		f.Close()
+	}
+}
+
+func TestIstanzaUnica(t *testing.T) {
+	if istanzaEsistente() {
+		t.Skip("un Anynet è già in ascolto su questa macchina")
+	}
+	mostrata := make(chan struct{}, 1)
+	ascoltaIstanzeCon(func() { mostrata <- struct{}{} }, func(f func()) { f() })
+	if !istanzaEsistente() {
+		t.Fatal("la seconda istanza dovrebbe trovare la prima")
+	}
+	select {
+	case <-mostrata:
+	case <-time.After(2 * time.Second):
+		t.Fatal("la prima istanza non è stata riportata davanti")
+	}
+}
