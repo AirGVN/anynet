@@ -32,6 +32,7 @@ func costruisci(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		container.NewTabItemWithIcon("Port forwarding test", theme.ComputerIcon(), porte.contenuto),
 		container.NewTabItemWithIcon("NAT Checker", theme.HomeIcon(), schedaNAT(a, w)),
 		container.NewTabItemWithIcon("Ping", theme.MediaPlayIcon(), nuovoPing(a, w)),
+		container.NewTabItemWithIcon("Speed check", theme.MediaFastForwardIcon(), schedaSpeed(a, w)),
 		container.NewTabItemWithIcon("Traceroute", theme.NavigateNextIcon(), prossimamente("Traceroute", "Mostra il percorso dei pacchetti verso una destinazione, router dopo router.")),
 		container.NewTabItemWithIcon("DNS", theme.InfoIcon(), prossimamente("DNS", "Cerca indirizzi e record DNS di un nome di dominio.")),
 	)
