@@ -13,24 +13,32 @@ import (
 // di mostrarsi e poi escono.
 const indirizzoIstanza = "127.0.0.1:47913"
 
-// istanzaEsistente prova a svegliare un Anynet già aperto. Restituisce
-// true se c'era (e allora questo processo deve uscire).
-func istanzaEsistente() bool {
+// istanzaAttiva dice se c'è già un Anynet aperto su questo PC.
+func istanzaAttiva() bool { return chiedi("anynet-ping") }
+
+// mostraIstanza chiede all'Anynet già aperto di tornare in primo piano.
+func mostraIstanza() bool {
+	permettiPrimoPiano() // lascia che l'altra istanza si porti davanti
+	return chiedi("anynet-mostra")
+}
+
+func chiedi(comando string) bool {
 	conn, err := net.DialTimeout("tcp", indirizzoIstanza, 500*time.Millisecond)
 	if err != nil {
 		return false
 	}
 	defer conn.Close()
-	permettiPrimoPiano() // lascia che l'altra istanza si porti davanti
 	conn.SetDeadline(time.Now().Add(2 * time.Second))
-	if _, err := conn.Write([]byte("anynet-mostra\n")); err != nil {
+	if _, err := conn.Write([]byte(comando + "\n")); err != nil {
 		return false
 	}
 	risposta, err := bufio.NewReader(conn).ReadString('\n')
 	return err == nil && risposta == "anynet-ok\n"
 }
 
-// ascoltaIstanze occupa la porta e, a ogni nuovo avvio, chiama mostra.
+// ascoltaIstanze occupa la porta e chiama mostra quando un nuovo avvio
+// chiede di riaprire questa istanza. Se un'altra istanza la occupa già
+// (l'utente ha scelto di aprirne una nuova) questa resta senza ascolto.
 // Se la porta non è disponibile Anynet funziona comunque, senza il
 // controllo dell'istanza unica.
 func ascoltaIstanze(mostra func()) { ascoltaIstanzeCon(mostra, fyne.Do) }
@@ -52,11 +60,13 @@ func ascoltaIstanzeCon(mostra func(), esegui func(func())) {
 				defer c.Close()
 				c.SetDeadline(time.Now().Add(2 * time.Second))
 				msg, err := bufio.NewReader(c).ReadString('\n')
-				if err != nil || msg != "anynet-mostra\n" {
+				if err != nil || (msg != "anynet-mostra\n" && msg != "anynet-ping\n") {
 					return
 				}
 				c.Write([]byte("anynet-ok\n"))
-				esegui(mostra)
+				if msg == "anynet-mostra\n" {
+					esegui(mostra)
+				}
 			}(conn)
 		}
 	}()
