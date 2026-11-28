@@ -47,8 +47,8 @@ func main() {
 func cmdScan(args []string) int {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	porte := fs.String("p", "21,22,23,25,53,80,110,143,443,445,3306,3389,5432,6379,8080", "porte da scansionare (es. 22,80,8000-8100)")
-	timeout := fs.Duration("t", 800*time.Millisecond, "timeout per porta")
-	paralleli := fs.Int("c", 100, "connessioni in parallelo")
+	timeout := fs.Duration("t", 0, "timeout per porta (0 = stimato automaticamente)")
+	paralleli := fs.Int("c", 1000, "connessioni in parallelo")
 
 	// Permette sia "scan host -p 80" sia "scan -p 80 host".
 	var host string
@@ -69,6 +69,10 @@ func cmdScan(args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
+	}
+
+	if *timeout <= 0 {
+		*timeout = scan.StimaTimeout(host, 800*time.Millisecond)
 	}
 
 	inizio := time.Now()
