@@ -20,8 +20,8 @@ func TestCostruisci(t *testing.T) {
 	w.SetContent(costruisci(a, w))
 	dir := os.Getenv("ANYNET_SCREENSHOT")
 	tabs := w.Content().(*fyne.Container).Objects[0].(*container.AppTabs)
-	if len(tabs.Items) != 7 {
-		t.Fatalf("attese 7 schede, trovate %d", len(tabs.Items))
+	if len(tabs.Items) != 8 {
+		t.Fatalf("attese 8 schede, trovate %d", len(tabs.Items))
 	}
 	for i, it := range tabs.Items {
 		tabs.SelectIndex(i)
