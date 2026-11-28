@@ -13,26 +13,31 @@ import (
 // icona disegna l'icona di Anynet (tre nodi collegati su fondo blu), usata
 // per la finestra, la barra delle applicazioni e l'area di notifica.
 func icona() fyne.Resource {
-	const n = 64
+	return fyne.NewStaticResource("anynet.png", disegnaIcona(64))
+}
+
+// disegnaIcona restituisce l'icona come PNG di lato n pixel.
+func disegnaIcona(n int) []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
 	blu := color.NRGBA{0x1e, 0x6f, 0xd9, 0xff}
 	bianco := color.NRGBA{0xff, 0xff, 0xff, 0xff}
-	nodi := [][2]float64{{32, 16}, {16, 46}, {48, 46}}
+	k := float64(n) / 64 // le misure sono pensate per 64 px
+	nodi := [][2]float64{{32 * k, 16 * k}, {16 * k, 46 * k}, {48 * k, 46 * k}}
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
 			fx, fy := float64(x)+0.5, float64(y)+0.5
-			if !dentroArrotondato(fx, fy, n, 12) {
+			if !dentroArrotondato(fx, fy, float64(n), 12*k) {
 				continue
 			}
 			img.Set(x, y, blu)
 			for i, a := range nodi {
 				b := nodi[(i+1)%len(nodi)]
-				if distanzaSegmento(fx, fy, a, b) < 2.5 {
+				if distanzaSegmento(fx, fy, a, b) < 2.5*k {
 					img.Set(x, y, bianco)
 				}
 			}
 			for _, c := range nodi {
-				if math.Hypot(fx-c[0], fy-c[1]) < 7 {
+				if math.Hypot(fx-c[0], fy-c[1]) < 7*k {
 					img.Set(x, y, bianco)
 				}
 			}
@@ -40,7 +45,7 @@ func icona() fyne.Resource {
 	}
 	var buf bytes.Buffer
 	png.Encode(&buf, img)
-	return fyne.NewStaticResource("anynet.png", buf.Bytes())
+	return buf.Bytes()
 }
 
 func dentroArrotondato(x, y float64, n, r float64) bool {

@@ -41,8 +41,10 @@ Per compilarla da Linux per Windows (serve `gcc-mingw-w64-x86-64`):
 
 ```sh
 CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc \
-  go build -ldflags "-H windowsgui -s -w" -o dist/Anynet.exe ./cmd/anynet-gui
+  go build -trimpath -ldflags "-H windowsgui -w" -o dist/Anynet.exe ./cmd/anynet-gui
 ```
+
+Icona, manifest e informazioni di versione di Windows sono in `cmd/anynet-gui/winres/`; dopo averli modificati rigenera i file `.syso` con `go-winres make --arch amd64,arm64,386` dentro `cmd/anynet-gui`. La tabella dei simboli non viene rimossa (niente `-s`) perché gli eseguibili Go "spogliati" fanno scattare più spesso i falsi positivi degli antivirus.
 
 ## Riga di comando
 
