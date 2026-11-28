@@ -24,8 +24,15 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		{chiave: "watchdog.intervallo", etichetta: "Controllo ogni (secondi)", aiuto: "Ogni quanto vengono provati tutti i dispositivi", pred: 30, min: 5, max: 3600},
 		{chiave: "watchdog.tentativi", etichetta: "Tentativi prima dell'avviso", aiuto: "Controlli di fila senza risposta prima di avvisare", pred: 3, min: 1, max: 100},
 		{chiave: "watchdog.timeout", etichetta: "Tempo di risposta (ms)", aiuto: "Attesa massima per ogni ping", pred: 1000, min: 100, max: 10000},
+		{chiave: "watchdog.avvisa_ripristino", etichetta: "Avvisa anche quando torna", aiuto: "Su tutti i canali, anche quando un dispositivo torna a rispondere", pred: 1, min: 0, max: 1, interruttore: true},
 		{chiave: "watchdog.autoavvio", etichetta: "Avvia all'apertura", aiuto: "Avvia la sorveglianza appena si apre Anynet", pred: 0, min: 0, max: 1, interruttore: true},
 	}}
+
+	// L'opzione "avvisa quando torna" prima stava tra gli avvisi sul PC:
+	// se era stata spenta lì, resta spenta.
+	if p := a.Preferences(); p.IntWithFallback("watchdog.avvisa_ripristino", -1) == -1 && !p.BoolWithFallback("watchdog.ripristino", true) {
+		p.SetInt("watchdog.avvisa_ripristino", 0)
+	}
 
 	// Lista dei dispositivi, salvata nelle preferenze come "indirizzo\tnome".
 	var mu sync.Mutex
@@ -276,7 +283,6 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 					return
 				}
 				caduto := false
-				conf := caricaAvvisi(a)
 				var daAvvisare []watchdog.Evento
 				for _, e := range ev {
 					if e.Caduto {
@@ -285,7 +291,7 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 						daAvvisare = append(daAvvisare, e)
 					} else {
 						scrivi(e.Host.Etichetta() + " è tornato online dopo " + watchdog.Durata(e.Durata))
-						if conf.ripristino {
+						if imp.bool("watchdog.avvisa_ripristino") {
 							daAvvisare = append(daAvvisare, e)
 						}
 					}
