@@ -92,8 +92,8 @@ func costruisci(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		container.NewTabItemWithIcon("Ping", theme.MediaPlayIcon(), nuovoPing(a, w)),
 		container.NewTabItemWithIcon("Speed check", theme.MediaFastForwardIcon(), schedaSpeed(a, w)),
 		container.NewTabItemWithIcon("IP Watchdog", theme.VisibilityIcon(), schedaWatchdog(a, w)),
-		container.NewTabItemWithIcon("Traceroute", theme.NavigateNextIcon(), prossimamente("Traceroute", "Mostra il percorso dei pacchetti verso una destinazione, router dopo router.")),
-		container.NewTabItemWithIcon("DNS", theme.InfoIcon(), prossimamente("DNS", "Cerca indirizzi e record DNS di un nome di dominio.")),
+		container.NewTabItemWithIcon("Traceroute", theme.NavigateNextIcon(), schedaTraceroute(a, w)),
+		container.NewTabItemWithIcon("DNS", theme.InfoIcon(), schedaDNS(a, w)),
 	)
 	schede.SetTabLocation(container.TabLocationLeading)
 
@@ -118,13 +118,6 @@ func intestazione(titolo, descrizione string, impostazioni func()) fyne.CanvasOb
 	ingranaggio := widget.NewButtonWithIcon("", theme.SettingsIcon(), impostazioni)
 	ingranaggio.Importance = widget.LowImportance
 	return container.NewBorder(nil, nil, nil, container.NewVBox(ingranaggio), testo)
-}
-
-func prossimamente(titolo, descrizione string) fyne.CanvasObject {
-	return container.NewBorder(
-		intestazione(titolo, descrizione, nil), nil, nil, nil,
-		container.NewCenter(widget.NewLabel("In arrivo in una prossima versione.")),
-	)
 }
 
 func valore(s, predefinito string) string {
