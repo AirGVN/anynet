@@ -72,3 +72,12 @@ func TestIcona(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Con ANYNET_ICONA=file.png salva l'icona a 256 px (usata da winres).
+func TestEsportaIcona(t *testing.T) {
+	if f := os.Getenv("ANYNET_ICONA"); f != "" {
+		if err := os.WriteFile(f, disegnaIcona(256), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
