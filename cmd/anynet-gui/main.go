@@ -11,20 +11,44 @@ import (
 )
 
 func main() {
-	// Una sola istanza: se Anynet è già aperto lo si riporta davanti e basta.
-	if istanzaEsistente() {
+	a := app.NewWithID("it.airgvn.anynet")
+	a.SetIcon(icona())
+
+	if !istanzaAttiva() {
+		avvia(a)
+		a.Run()
 		return
 	}
 
-	a := app.NewWithID("it.airgvn.anynet")
-	a.SetIcon(icona())
+	// Anynet è già aperto: si chiede cosa fare.
+	scelta := a.NewWindow("Anynet è già aperto")
+	scelta.SetFixedSize(true)
+	riapri := widget.NewButtonWithIcon("Riapri quello già aperto", theme.ViewRestoreIcon(), func() {
+		mostraIstanza()
+		a.Quit()
+	})
+	riapri.Importance = widget.HighImportance
+	nuovo := widget.NewButtonWithIcon("Avvia un nuovo Anynet", theme.ContentAddIcon(), func() {
+		avvia(a)
+		scelta.Close()
+	})
+	testo := widget.NewLabel("Anynet è già in esecuzione su questo PC (forse è vicino all'orologio).\nVuoi riaprire quello già aperto o avviarne uno nuovo?")
+	scelta.SetContent(container.NewPadded(container.NewVBox(testo, riapri, nuovo)))
+	scelta.SetCloseIntercept(a.Quit)
+	scelta.CenterOnScreen()
+	scelta.ShowAndRun()
+}
+
+// avvia apre la finestra principale di Anynet.
+func avvia(a fyne.App) {
 	w := a.NewWindow("Anynet")
 	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w))
 	w.SetMaster()
 	areaNotifica(a, w)
 	ascoltaIstanze(func() { riporta(w) })
-	w.ShowAndRun()
+	w.CenterOnScreen()
+	w.Show()
 }
 
 // areaNotifica mette Anynet vicino all'orologio: la X nasconde la finestra
