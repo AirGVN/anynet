@@ -108,7 +108,7 @@ func schedaNAT(a fyne.App, w fyne.Window) fyne.CanvasObject {
 				t := nat.Classifica(h.IP)
 				switch {
 				case h.Raggiunto:
-					l.SetText("Destinazione")
+					l.SetText("Il tuo IP pubblico")
 				case h.N == 1 && t == nat.TipoPrivato:
 					l.SetText("Il tuo router")
 				default:
@@ -143,7 +143,7 @@ func schedaNAT(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		righe = nil
 		mu.Unlock()
 		tabella.Refresh()
-		titoloPercorso.SetText("Percorso verso " + o.Destinazione)
+		titoloPercorso.SetText("Traceroute verso il tuo IP pubblico")
 		titoloPercorso.Show()
 		tabella.Show()
 		barra.Show()
@@ -187,6 +187,9 @@ func schedaNAT(a fyne.App, w fyne.Window) fyne.CanvasObject {
 				valLocale.SetText(valore(strings.Join(locali, ", "), "—"))
 				indirizzi.Show()
 
+				if d.IPPubblico != nil {
+					titoloPercorso.SetText("Traceroute verso il tuo IP pubblico " + d.IPPubblico.String())
+				}
 				iconaVerdetto.SetResource(iconaEsito(v.Esito))
 				titoloVerdetto.SetText(v.Titolo)
 				spiegazione.SetText(v.Spiegazione)
@@ -232,7 +235,7 @@ func testoIP(ip net.IP, mancante string) string {
 
 func iconaEsito(e nat.Esito) fyne.Resource {
 	switch e {
-	case nat.NienteCGNAT, nat.ProbabileNo:
+	case nat.NienteCGNAT:
 		return theme.NewSuccessThemedResource(theme.ConfirmIcon())
 	case nat.CGNAT:
 		return theme.NewErrorThemedResource(theme.WarningIcon())
