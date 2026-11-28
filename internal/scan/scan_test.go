@@ -48,3 +48,42 @@ func TestStimaTimeout(t *testing.T) {
 		t.Fatalf("timeout stimato %v, atteso %v", got, TimeoutMinimo)
 	}
 }
+
+func TestUDP(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, da, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			pc.WriteTo(buf[:n], da)
+		}
+	}()
+	aperta := pc.LocalAddr().(*net.UDPAddr).Port
+	tmp, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	chiusa := tmp.LocalAddr().(*net.UDPAddr).Port
+	tmp.Close()
+
+	res := UDP("127.0.0.1", []int{aperta, chiusa}, time.Second, 2, nil)
+	if res[0].Stato != UDPAperta || res[1].Stato != UDPChiusa {
+		t.Fatalf("risultati inattesi: %+v", res)
+	}
+}
+
+func TestSondeUDP(t *testing.T) {
+	for p := range serviziUDP {
+		_ = sondaUDP(p)
+	}
+	if len(sondaUDP(123)) != 48 {
+		t.Fatal("sonda NTP errata")
+	}
+	if s := sondaUDP(161); int(s[1]) != len(s)-2 {
+		t.Fatalf("lunghezza SNMP errata: %d vs %d", s[1], len(s)-2)
+	}
+}
