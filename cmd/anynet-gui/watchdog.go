@@ -9,7 +9,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -202,8 +201,7 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 			suonoAllarme()
 		}
 		if caduto && conf.primoPiano {
-			w.Show()
-			w.RequestFocus()
+			riporta(w)
 		}
 		canali := conf.canali()
 		if len(canali) == 0 && !conf.desktop && !conf.suono {
@@ -301,24 +299,6 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	avvia.Importance = widget.HighImportance
 
 	bottoneAvvisi := widget.NewButtonWithIcon("Avvisi…", theme.MailSendIcon(), func() { mostraAvvisi(a, w) })
-
-	// Con la sorveglianza attiva, chiudere la finestra la nasconde
-	// nell'area di notifica invece di fermare tutto.
-	if desk, ok := a.(desktop.App); ok {
-		desk.SetSystemTrayMenu(fyne.NewMenu("Anynet",
-			fyne.NewMenuItem("Mostra Anynet", func() { w.Show(); w.RequestFocus() }),
-			&fyne.MenuItem{Label: "Esci", IsQuit: true, Action: a.Quit},
-		))
-		w.SetCloseIntercept(func() {
-			if !attivo {
-				w.Close()
-				return
-			}
-			w.Hide()
-			a.SendNotification(fyne.NewNotification("Anynet continua a sorvegliare",
-				"IP Watchdog è ancora attivo. Riapri Anynet dall'icona vicino all'orologio; per uscire usa Esci dal suo menu."))
-		})
-	}
 
 	alto := container.NewVBox(
 		intestazione("IP Watchdog", "Tiene d'occhio una lista di dispositivi e ti avvisa (notifica, email, telefono, chat…) se uno smette di rispondere.", func() { imp.mostra(w) }),
