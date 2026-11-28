@@ -36,21 +36,24 @@ func hops(ips ...string) []Hop {
 }
 
 func TestAnalizza(t *testing.T) {
+	pub := ip("93.1.2.3")
 	casi := []struct {
 		nome   string
 		d      Dati
 		atteso Esito
 	}{
 		{"senza IP pubblico", Dati{}, Sconosciuto},
-		{"WAN uguale", Dati{IPPubblico: ip("93.1.2.3"), IPWAN: ip("93.1.2.3")}, NienteCGNAT},
-		{"WAN 100.64", Dati{IPPubblico: ip("93.1.2.3"), IPWAN: ip("100.70.1.2")}, CGNAT},
-		{"WAN privato", Dati{IPPubblico: ip("93.1.2.3"), IPWAN: ip("10.0.0.5")}, DoppioNAT},
-		{"WAN pubblico diverso", Dati{IPPubblico: ip("93.1.2.3"), IPWAN: ip("94.1.1.1")}, CGNAT},
-		{"PC con IP pubblico", Dati{IPPubblico: ip("93.1.2.3"), IPLocali: []net.IP{ip("93.1.2.3")}}, NienteCGNAT},
-		{"trace con 100.64", Dati{IPPubblico: ip("93.1.2.3"), Hop: hops("192.168.1.1", "*", "100.65.0.1", "8.8.8.8")}, ProbabileCGNAT},
-		{"trace con privato", Dati{IPPubblico: ip("93.1.2.3"), Hop: hops("192.168.1.1", "10.10.0.1", "8.8.8.8")}, DoppioNAT},
-		{"trace pulito", Dati{IPPubblico: ip("93.1.2.3"), Hop: hops("192.168.1.1", "*", "93.1.0.1", "8.8.8.8")}, ProbabileNo},
-		{"trace vuoto", Dati{IPPubblico: ip("93.1.2.3"), Hop: hops("*", "*")}, Sconosciuto},
+		{"PC con IP pubblico", Dati{IPPubblico: pub, IPLocali: []net.IP{pub}}, NienteCGNAT},
+		{"un solo salto", Dati{IPPubblico: pub, Hop: hops("93.1.2.3")}, NienteCGNAT},
+		{"un solo salto anche se UPnP dice altro", Dati{IPPubblico: pub, IPWAN: ip("10.0.0.2"), Hop: hops("93.1.2.3")}, NienteCGNAT},
+		{"due salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "93.1.2.3")}, DoppioNAT},
+		{"molti salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "10.1.1.1", "*", "93.1.2.3")}, CGNAT},
+		{"salti con 100.64", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "100.65.0.1")}, CGNAT},
+		{"esce di casa e non torna", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "*", "*")}, CGNAT},
+		{"nessuna risposta, UPnP uguale", Dati{IPPubblico: pub, IPWAN: pub, Hop: hops("*", "*")}, NienteCGNAT},
+		{"nessuna risposta, UPnP 100.64", Dati{IPPubblico: pub, IPWAN: ip("100.70.1.2"), Hop: hops("*", "*")}, CGNAT},
+		{"nessuna risposta, UPnP privato", Dati{IPPubblico: pub, IPWAN: ip("10.0.0.5"), Hop: hops("*")}, ProbabileCGNAT},
+		{"nessuna risposta", Dati{IPPubblico: pub, Hop: hops("*", "*")}, Sconosciuto},
 	}
 	for _, c := range casi {
 		if got := Analizza(c.d).Esito; got != c.atteso {
