@@ -17,7 +17,7 @@ import (
 
 // confAvvisi sono i modi di avviso di IP Watchdog, salvati nelle preferenze.
 type confAvvisi struct {
-	desktop, suono, primoPiano, ripristino bool
+	desktop, suono, primoPiano bool
 
 	email                                   bool
 	emailServer, emailUtente, emailPassword string
@@ -38,7 +38,7 @@ func caricaAvvisi(a fyne.App) confAvvisi {
 	s := func(k string) string { return p.String("watchdog." + k) }
 	b := func(k string, pred bool) bool { return p.BoolWithFallback("watchdog."+k, pred) }
 	return confAvvisi{
-		desktop: b("desktop", true), suono: b("suono", true), primoPiano: b("primopiano", false), ripristino: b("ripristino", true),
+		desktop: b("desktop", true), suono: b("suono", true), primoPiano: b("primopiano", false),
 		email: b("email", false), emailServer: s("email.server"), emailPorta: p.IntWithFallback("watchdog.email.porta", 587),
 		emailUtente: s("email.utente"), emailPassword: s("email.password"), emailMittente: s("email.mittente"), emailDestinatari: s("email.destinatari"),
 		http: b("http", false), httpAllarme: s("http.allarme"), httpRipristino: s("http.ripristino"),
@@ -55,7 +55,6 @@ func (c confAvvisi) salva(a fyne.App) {
 	b("desktop", c.desktop)
 	b("suono", c.suono)
 	b("primopiano", c.primoPiano)
-	b("ripristino", c.ripristino)
 	b("email", c.email)
 	s("email.server", c.emailServer)
 	p.SetInt("watchdog.email.porta", c.emailPorta)
@@ -137,7 +136,6 @@ func mostraAvvisi(a fyne.App, w fyne.Window) {
 	desktop := spunta("Notifica di Windows", c.desktop)
 	suono := spunta("Suono di allarme", c.suono)
 	primo := spunta("Porta Anynet in primo piano", c.primoPiano)
-	ripr := spunta("Avvisa anche quando un dispositivo torna a rispondere", c.ripristino)
 	provaPC := widget.NewButton("Prova", func() {
 		av := watchdog.AvvisoDiProva()
 		if desktop.Checked {
@@ -161,7 +159,7 @@ func mostraAvvisi(a fyne.App, w fyne.Window) {
 	// HTTP
 	httpOn := spunta("Chiama un indirizzo web (GET)", c.http)
 	allarme := campo(c.httpAllarme, "es. http://192.168.2.97/ZONES/5/ALARM")
-	ripristino := campo(c.httpRipristino, "facoltativo, chiamato quando torna")
+	ripristino := campo(c.httpRipristino, "facoltativo, chiamato quando torna (se attivo nell'ingranaggio)")
 
 	// Telegram
 	tg := spunta("Invia un messaggio Telegram", c.telegram)
@@ -182,7 +180,7 @@ func mostraAvvisi(a fyne.App, w fyne.Window) {
 			p = 587
 		}
 		return confAvvisi{
-			desktop: desktop.Checked, suono: suono.Checked, primoPiano: primo.Checked, ripristino: ripr.Checked,
+			desktop: desktop.Checked, suono: suono.Checked, primoPiano: primo.Checked,
 			email: email.Checked, emailServer: server.Text, emailPorta: p, emailUtente: utente.Text, emailPassword: password.Text,
 			emailMittente: mitt.Text, emailDestinatari: dest.Text,
 			http: httpOn.Checked, httpAllarme: allarme.Text, httpRipristino: ripristino.Text,
@@ -223,7 +221,7 @@ func mostraAvvisi(a fyne.App, w fyne.Window) {
 	voce := func(t string, o fyne.CanvasObject) *widget.FormItem { return widget.NewFormItem(t, o) }
 
 	sezioni := widget.NewAccordion(
-		widget.NewAccordionItem("Sul PC", container.NewVBox(desktop, suono, primo, ripr, container.NewHBox(provaPC))),
+		widget.NewAccordionItem("Sul PC", container.NewVBox(desktop, suono, primo, container.NewHBox(provaPC))),
 		widget.NewAccordionItem("Email", container.NewVBox(email,
 			modulo(voce("Server SMTP", server), voce("Porta", porta), voce("Utente", utente), voce("Password", password),
 				voce("Mittente", mitt), voce("Destinatari", dest)),
