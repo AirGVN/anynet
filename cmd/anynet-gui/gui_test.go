@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -51,5 +52,15 @@ func TestIstanzaUnica(t *testing.T) {
 	case <-mostrata:
 	case <-time.After(2 * time.Second):
 		t.Fatal("la prima istanza non è stata riportata davanti")
+	}
+}
+
+func TestIcona(t *testing.T) {
+	ic := icona()
+	if ic == nil || len(ic.Content()) < 100 {
+		t.Fatal("icona vuota")
+	}
+	if _, err := png.Decode(bytes.NewReader(ic.Content())); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -17,6 +17,7 @@ func main() {
 	}
 
 	a := app.NewWithID("it.airgvn.anynet")
+	a.SetIcon(icona())
 	w := a.NewWindow("Anynet")
 	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w))
@@ -39,7 +40,10 @@ func areaNotifica(a fyne.App, w fyne.Window) {
 		fyne.NewMenuItemSeparator(),
 		&fyne.MenuItem{Label: "Esci", IsQuit: true, Action: a.Quit},
 	))
-	desk.SetSystemTrayIcon(a.Icon())
+	// L'icona va impostata: senza, Fyne va in crash all'avvio.
+	if ic := a.Icon(); ic != nil {
+		desk.SetSystemTrayIcon(ic)
+	}
 	w.SetCloseIntercept(func() {
 		w.Hide()
 		a.SendNotification(fyne.NewNotification("Anynet è ancora aperto",
