@@ -140,9 +140,12 @@ func Analizza(d Dati) Verdetto {
 	case n > 1 && len(cgnat) > 0:
 		return Verdetto{CGNAT, "Sei sotto CGNAT",
 			fmt.Sprintf("Il traceroute verso il tuo IP pubblico %s fa %d salti e passa da %s, un indirizzo della rete 100.64.0.0/10 usata dai provider per il CGNAT. L'IP pubblico è condiviso con altri clienti: aprire le porte sul router non basta. Chiedi al provider un IP pubblico.", pub, n, cgnat[0])}
+	case n == 2 && tempoSalto(d, 2) <= 5*time.Millisecond:
+		return Verdetto{DoppioNAT, "Doppio NAT in casa, non CGNAT",
+			"Il tuo IP pubblico " + pub + " risponde al 2° salto in " + tempoSalto(d, 2).String() + ": è un apparecchio in casa tua (per esempio un gateway multi-WAN o il modem del provider) davanti al tuo router. Non sei sotto CGNAT. Per aprire le porte, inoltrale prima su quell'apparecchio verso il tuo router e poi sul router verso il PC, oppure metti l'apparecchio in modalità bridge."}
 	case n == 2:
-		return Verdetto{DoppioNAT, "C'è un altro NAT davanti al tuo router",
-			"Il traceroute verso il tuo IP pubblico " + pub + " fa 2 salti: l'IP non è sul tuo router ma sull'apparecchio subito dopo. Se è un modem/router di casa (o del provider) davanti al tuo, apri le porte su entrambi o mettilo in modalità bridge. Altrimenti è il CGNAT del provider."}
+		return Verdetto{DoppioNAT, "Doppio NAT: c'è un altro apparecchio davanti al tuo router",
+			"Il tuo IP pubblico " + pub + " risponde al 2° salto: è sull'apparecchio subito dopo il tuo router. Di solito è un modem/gateway di casa (o del provider), quindi un doppio NAT e non CGNAT: apri le porte su entrambi o metti quell'apparecchio in modalità bridge. Il tempo di risposta (" + tempoSalto(d, 2).String() + ") è un po' alto, quindi potrebbe anche essere un CGNAT del provider."}
 	case n > 2:
 		return Verdetto{CGNAT, "Sei sotto CGNAT",
 			fmt.Sprintf("Il traceroute verso il tuo IP pubblico %s fa %d salti: l'indirizzo non è sul tuo router ma dentro la rete del provider, quindi è condiviso (CGNAT). Aprire le porte sul router non basta: chiedi al provider un IP pubblico.", pub, n)}
@@ -170,4 +173,23 @@ func Analizza(d Dati) Verdetto {
 	}
 	return Verdetto{Sconosciuto, "Non riesco a capirlo",
 		"Nessuno ha risposto al traceroute verso il tuo IP pubblico " + pub + " (forse il router blocca il ping). Prova ad aumentare il tempo di risposta dall'ingranaggio, oppure confronta l'IP WAN nella pagina del router con " + pub + "."}
+}
+
+// tempoSalto restituisce il tempo di risposta del salto n.
+func tempoSalto(d Dati, n int) time.Duration {
+	for _, h := range d.Hop {
+		if h.N == n {
+			return h.Tempo
+		}
+	}
+	return 0
+}
+
+// DescriviIPLocale spiega un indirizzo del PC: i 100.64.0.0/10 sul PC
+// sono quasi sempre una VPN come Tailscale, non un indizio di CGNAT.
+func DescriviIPLocale(ip net.IP) string {
+	if Classifica(ip) == TipoCGNAT {
+		return ip.String() + " (VPN, es. Tailscale)"
+	}
+	return ip.String()
 }
