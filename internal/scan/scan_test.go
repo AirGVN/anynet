@@ -41,3 +41,10 @@ func TestTCP(t *testing.T) {
 		t.Fatalf("risultati inattesi: %+v", res)
 	}
 }
+
+func TestStimaTimeout(t *testing.T) {
+	// Su localhost le porte chiuse rispondono subito: timeout minimo.
+	if got := StimaTimeout("127.0.0.1", 5*time.Second); got != TimeoutMinimo {
+		t.Fatalf("timeout stimato %v, atteso %v", got, TimeoutMinimo)
+	}
+}

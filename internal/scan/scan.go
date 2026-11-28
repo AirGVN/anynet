@@ -2,6 +2,7 @@
 package scan
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -71,6 +72,7 @@ func TCPConAvanzamento(host string, porte []int, timeout time.Duration, parallel
 	if paralleli < 1 {
 		paralleli = 1
 	}
+	host = risolvi(host)
 	risultati := make([]Risultato, len(porte))
 	sem := make(chan struct{}, paralleli)
 	var wg sync.WaitGroup
@@ -98,4 +100,69 @@ func TCPConAvanzamento(host string, porte []int, timeout time.Duration, parallel
 	}
 	wg.Wait()
 	return risultati
+}
+
+// Limiti del timeout stimato da StimaTimeout.
+const (
+	TimeoutMinimo  = 250 * time.Millisecond
+	TimeoutMassimo = 1200 * time.Millisecond
+)
+
+// porteSonda sono porte spesso aperte (o almeno che rispondono) su router,
+// PC e server: servono a misurare quanto è veloce l'host a rispondere.
+var porteSonda = []int{80, 443, 22, 53, 445, 139, 135, 8080, 8443, 23, 21, 3389}
+
+// StimaTimeout misura il tempo di risposta dell'host connettendosi ad alcune
+// porte comuni e restituisce un timeout per porta adatto a quella rete:
+// circa 4 volte la risposta più veloce, tra TimeoutMinimo e TimeoutMassimo.
+// Se nessuna porta risponde restituisce predefinito.
+func StimaTimeout(host string, predefinito time.Duration) time.Duration {
+	type misura struct {
+		d  time.Duration
+		ok bool
+	}
+	host = risolvi(host)
+	ch := make(chan misura, len(porteSonda))
+	for _, p := range porteSonda {
+		go func(p int) {
+			inizio := time.Now()
+			conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(p)), 2*time.Second)
+			d := time.Since(inizio)
+			if err == nil {
+				conn.Close()
+				ch <- misura{d, true}
+				return
+			}
+			// Una connessione rifiutata è comunque una risposta dell'host.
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				ch <- misura{}
+				return
+			}
+			ch <- misura{d, true}
+		}(p)
+	}
+	migliore := time.Duration(-1)
+	for range porteSonda {
+		if m := <-ch; m.ok && (migliore < 0 || m.d < migliore) {
+			migliore = m.d
+		}
+	}
+	if migliore < 0 {
+		return predefinito
+	}
+	t := 4*migliore + 100*time.Millisecond
+	return min(max(t, TimeoutMinimo), TimeoutMassimo)
+}
+
+// risolvi converte un nome in indirizzo IP una volta sola, così le migliaia
+// di connessioni di una scansione non interrogano il DNS ogni volta.
+func risolvi(host string) string {
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	if ind, err := net.LookupHost(host); err == nil && len(ind) > 0 {
+		return ind[0]
+	}
+	return host
 }

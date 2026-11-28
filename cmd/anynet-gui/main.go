@@ -20,7 +20,7 @@ import (
 var insiemi = []struct{ nome, porte string }{
 	{"Porte comuni (veloce)", "21,22,23,25,53,80,110,143,443,445,3306,3389,5432,6379,8080"},
 	{"Prime 1024 porte", "1-1024"},
-	{"Tutte le porte (lento)", "1-65535"},
+	{"Tutte le porte", "1-65535"},
 }
 
 // descrizioni spiega in parole semplici a cosa serve un servizio.
@@ -116,9 +116,12 @@ func main() {
 				fine("Non trovo l'indirizzo \"" + h + "\". Controlla di averlo scritto bene.")
 				return
 			}
+			fyne.Do(func() { stato.SetText("Misuro la velocità di risposta di " + h + "…") })
+			timeout := scan.StimaTimeout(h, 800*time.Millisecond)
+			fyne.Do(func() { stato.SetText(fmt.Sprintf("Controllo %d porte su %s…", len(porte), h)) })
 			inizio := time.Now()
-			ris := scan.TCPConAvanzamento(h, porte, 800*time.Millisecond, 200, func(fatte, totale int) {
-				if fatte%10 == 0 || fatte == totale {
+			ris := scan.TCPConAvanzamento(h, porte, timeout, 1000, func(fatte, totale int) {
+				if fatte%50 == 0 || fatte == totale {
 					fyne.Do(func() { barra.SetValue(float64(fatte) / float64(totale)) })
 				}
 			})
