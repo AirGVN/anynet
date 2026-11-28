@@ -5,16 +5,46 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
 func main() {
+	// Una sola istanza: se Anynet è già aperto lo si riporta davanti e basta.
+	if istanzaEsistente() {
+		return
+	}
+
 	a := app.NewWithID("it.airgvn.anynet")
 	w := a.NewWindow("Anynet")
 	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w))
+	w.SetMaster()
+	areaNotifica(a, w)
+	ascoltaIstanze(func() { riporta(w) })
 	w.ShowAndRun()
+}
+
+// areaNotifica mette Anynet vicino all'orologio: la X nasconde la finestra
+// (Anynet resta attivo lì), mentre "Esci" dal menu dell'icona lo chiude
+// davvero. Ridurre a icona resta il normale comportamento di Windows.
+func areaNotifica(a fyne.App, w fyne.Window) {
+	desk, ok := a.(desktop.App)
+	if !ok {
+		return
+	}
+	desk.SetSystemTrayMenu(fyne.NewMenu("Anynet",
+		fyne.NewMenuItem("Apri Anynet", func() { riporta(w) }),
+		fyne.NewMenuItemSeparator(),
+		&fyne.MenuItem{Label: "Esci", IsQuit: true, Action: a.Quit},
+	))
+	desk.SetSystemTrayIcon(a.Icon())
+	w.SetCloseIntercept(func() {
+		w.Hide()
+		a.SendNotification(fyne.NewNotification("Anynet è ancora aperto",
+			"L'ho spostato vicino all'orologio, in basso a destra. Clicca la sua icona e scegli Apri Anynet per riaprirlo, oppure Esci per chiuderlo."))
+	})
 }
 
 // costruisci crea il contenuto della finestra: menu laterale e schede.

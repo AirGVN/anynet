@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -34,5 +35,21 @@ func TestCostruisci(t *testing.T) {
 		}
 		png.Encode(f, w.Canvas().Capture())
 		f.Close()
+	}
+}
+
+func TestIstanzaUnica(t *testing.T) {
+	if istanzaEsistente() {
+		t.Skip("un Anynet è già in ascolto su questa macchina")
+	}
+	mostrata := make(chan struct{}, 1)
+	ascoltaIstanzeCon(func() { mostrata <- struct{}{} }, func(f func()) { f() })
+	if !istanzaEsistente() {
+		t.Fatal("la seconda istanza dovrebbe trovare la prima")
+	}
+	select {
+	case <-mostrata:
+	case <-time.After(2 * time.Second):
+		t.Fatal("la prima istanza non è stata riportata davanti")
 	}
 }
