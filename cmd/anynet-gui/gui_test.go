@@ -16,7 +16,7 @@ import (
 func TestCostruisci(t *testing.T) {
 	a := test.NewApp()
 	w := test.NewWindow(nil)
-	w.Resize(fyne.NewSize(820, 580))
+	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w))
 	dir := os.Getenv("ANYNET_SCREENSHOT")
 	tabs := w.Content().(*fyne.Container).Objects[0].(*container.AppTabs)

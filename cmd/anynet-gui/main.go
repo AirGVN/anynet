@@ -12,7 +12,7 @@ import (
 func main() {
 	a := app.NewWithID("it.airgvn.anynet")
 	w := a.NewWindow("Anynet")
-	w.Resize(fyne.NewSize(820, 580))
+	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w))
 	w.ShowAndRun()
 }
