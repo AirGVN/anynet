@@ -62,12 +62,20 @@ func ParsePorte(s string) ([]int, error) {
 
 // TCP prova a connettersi a ogni porta dell'host in parallelo.
 func TCP(host string, porte []int, timeout time.Duration, paralleli int) []Risultato {
+	return TCPConAvanzamento(host, porte, timeout, paralleli, nil)
+}
+
+// TCPConAvanzamento è come TCP, ma chiama avanzamento(fatte, totale) dopo
+// ogni porta controllata (può essere chiamata da più goroutine; nil = nessuna).
+func TCPConAvanzamento(host string, porte []int, timeout time.Duration, paralleli int, avanzamento func(fatte, totale int)) []Risultato {
 	if paralleli < 1 {
 		paralleli = 1
 	}
 	risultati := make([]Risultato, len(porte))
 	sem := make(chan struct{}, paralleli)
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	fatte := 0
 	for i, p := range porte {
 		wg.Add(1)
 		sem <- struct{}{}
@@ -79,6 +87,13 @@ func TCP(host string, porte []int, timeout time.Duration, paralleli int) []Risul
 				conn.Close()
 			}
 			risultati[i] = Risultato{Porta: p, Aperta: err == nil, Servizio: Servizio(p)}
+			if avanzamento != nil {
+				mu.Lock()
+				fatte++
+				n := fatte
+				mu.Unlock()
+				avanzamento(n, len(porte))
+			}
 		}(i, p)
 	}
 	wg.Wait()
