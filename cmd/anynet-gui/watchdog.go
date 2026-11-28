@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -157,46 +160,79 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		stato.SetText(msg)
 	}
 
-	// Aggiunta di dispositivi: si possono scrivere più indirizzi insieme.
+	// Aggiunta di dispositivi: si possono scrivere più indirizzi insieme,
+	// interi intervalli (192.168.1.10-50, 192.168.1.0/24) o importare un file.
 	voce := widget.NewEntry()
-	voce.SetPlaceHolder("Indirizzo e nome facoltativo, es. 192.168.1.10 NAS (più indirizzi separati da virgola)")
-	aggiungi := func() {
-		nuovi, errori := watchdog.LeggiLista(voce.Text)
+	voce.SetPlaceHolder("Indirizzo o intervallo e nome, es. 192.168.1.20-30 Telecamere")
+	inserisci := func(nuovi []watchdog.Host, errori []error) bool {
 		mu.Lock()
-		aggiunti := 0
+		presenti := map[string]bool{}
+		for _, h := range hosts {
+			presenti[strings.ToLower(h.Indirizzo)] = true
+		}
+		aggiunti, doppi := 0, 0
 		for _, n := range nuovi {
-			doppio := false
-			for _, h := range hosts {
-				if strings.EqualFold(h.Indirizzo, n.Indirizzo) {
-					doppio = true
-				}
-			}
-			if doppio {
-				errori = append(errori, fmt.Errorf("%s è già in lista", n.Indirizzo))
+			if presenti[strings.ToLower(n.Indirizzo)] {
+				doppi++
 				continue
 			}
+			presenti[strings.ToLower(n.Indirizzo)] = true
 			hosts = append(hosts, n)
 			aggiunti++
 		}
 		salvaLista()
 		mu.Unlock()
 		lista.Refresh()
-		if len(errori) > 0 {
-			var testi []string
-			for _, e := range errori {
-				testi = append(testi, e.Error())
+		var testi []string
+		if aggiunti > 1 {
+			testi = append(testi, fmt.Sprintf("Aggiunti %d dispositivi.", aggiunti))
+		}
+		if doppi > 0 {
+			testi = append(testi, fmt.Sprintf("%d già in lista.", doppi))
+		}
+		for i, e := range errori {
+			if i == 3 {
+				testi = append(testi, fmt.Sprintf("…e altri %d errori.", len(errori)-3))
+				break
 			}
-			stato.SetText(strings.Join(testi, "; "))
-			if aggiunti == 0 {
-				return
-			}
+			testi = append(testi, e.Error()+".")
+		}
+		if len(testi) > 0 {
+			stato.SetText(strings.Join(testi, " "))
 		} else {
 			riassunto()
 		}
-		voce.SetText("")
+		return aggiunti > 0 || len(errori) == 0
 	}
-	voce.OnSubmitted = func(string) { aggiungi() }
+	aggiungi := func() {
+		if inserisci(watchdog.LeggiLista(voce.Text)) {
+			voce.SetText("")
+		}
+	}
+	importa := func() {
+		d := dialog.NewFileOpen(func(f fyne.URIReadCloser, err error) {
+			if err != nil || f == nil {
+				return
+			}
+			defer f.Close()
+			dati, err := io.ReadAll(io.LimitReader(f, 5<<20))
+			if err != nil {
+				stato.SetText("Non riesco a leggere il file: " + err.Error())
+				return
+			}
+			nuovi, errori := watchdog.LeggiFile(string(dati))
+			if len(nuovi) == 0 && len(errori) == 0 {
+				stato.SetText("Il file non contiene indirizzi.")
+				return
+			}
+			inserisci(nuovi, errori)
+		}, w)
+		d.SetFilter(storage.NewExtensionFileFilter([]string{".txt", ".csv", ".TXT", ".CSV"}))
+		d.Resize(fyne.NewSize(700, 500))
+		d.Show()
+	}
 	bottoneAggiungi := widget.NewButtonWithIcon("Aggiungi", theme.ContentAddIcon(), aggiungi)
+	bottoneImporta := widget.NewButtonWithIcon("Importa file…", theme.FolderOpenIcon(), importa)
 
 	// Invio degli avvisi su tutti i canali attivi.
 	invia := func(av watchdog.Avviso, caduto bool) {
@@ -308,7 +344,7 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 
 	alto := container.NewVBox(
 		intestazione("IP Watchdog", "Tiene d'occhio una lista di dispositivi e ti avvisa (notifica, email, telefono, chat…) se uno smette di rispondere.", func() { imp.mostra(w) }),
-		container.NewBorder(nil, nil, nil, bottoneAggiungi, voce),
+		container.NewBorder(nil, nil, nil, container.NewHBox(bottoneAggiungi, bottoneImporta), voce),
 		container.NewBorder(nil, nil, nil, bottoneAvvisi, avvia),
 		stato,
 	)

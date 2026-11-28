@@ -9,8 +9,10 @@ package watchdog
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -247,20 +249,78 @@ func ValidaIndirizzo(s string) error {
 	return nil
 }
 
+// MaxIntervallo è il numero massimo di indirizzi aggiunti con un solo
+// intervallo, per non riempire la lista per sbaglio (es. con una /8).
+const MaxIntervallo = 1024
+
 // LeggiLista interpreta un testo con uno o più dispositivi: uno per riga
-// (o separati da virgole), con un nome facoltativo dopo l'indirizzo, es.
+// (o separati da virgole), con un nome facoltativo dopo l'indirizzo.
+// Al posto di un indirizzo si può scrivere un intervallo:
 //
 //	192.168.1.10 NAS
 //	192.168.1.1, router.local Router di casa
+//	192.168.1.20-30 Telecamere      (ultimo numero da 20 a 30)
+//	10.0.0.1-10.0.1.254             (da un indirizzo a un altro)
+//	192.168.2.0/24                  (rete intera, senza rete e broadcast)
 func LeggiLista(testo string) ([]Host, []error) {
-	var hosts []Host
-	var errori []error
+	var righe [][]string
 	for _, riga := range strings.FieldsFunc(testo, func(r rune) bool { return r == '\n' || r == '\r' || r == ',' || r == ';' }) {
-		campi := strings.Fields(riga)
+		if campi := strings.Fields(riga); len(campi) > 0 {
+			righe = append(righe, campi)
+		}
+	}
+	return leggiRighe(righe)
+}
+
+// LeggiFile interpreta il contenuto di un file .txt o .csv: un dispositivo
+// per riga, con l'indirizzo (o l'intervallo) nella prima colonna e il nome
+// facoltativo nelle successive, separate da spazi, virgole, punti e virgola
+// o tabulazioni. Le righe vuote, i commenti (#) e l'intestazione si saltano.
+func LeggiFile(testo string) ([]Host, []error) {
+	var righe [][]string
+	for _, riga := range strings.Split(strings.TrimPrefix(testo, "\ufeff"), "\n") {
+		riga = strings.TrimSpace(riga)
+		if riga == "" || strings.HasPrefix(riga, "#") {
+			continue
+		}
+		var campi []string
+		for _, c := range strings.FieldsFunc(riga, func(r rune) bool { return r == ',' || r == ';' || r == '\t' }) {
+			if c = strings.Trim(strings.TrimSpace(c), `"`); c != "" {
+				campi = append(campi, c)
+			}
+		}
+		if len(campi) == 1 { // nessun separatore di colonna: "indirizzo nome"
+			campi = strings.Fields(campi[0])
+		}
 		if len(campi) == 0 {
 			continue
 		}
-		h := Host{Indirizzo: campi[0], Nome: strings.Join(campi[1:], " ")}
+		switch strings.ToLower(campi[0]) {
+		case "ip", "indirizzo", "indirizzi", "address", "host", "hostname":
+			continue // intestazione
+		}
+		righe = append(righe, []string{campi[0], strings.Join(campi[1:], " ")})
+	}
+	return leggiRighe(righe)
+}
+
+func leggiRighe(righe [][]string) ([]Host, []error) {
+	var hosts []Host
+	var errori []error
+	for _, campi := range righe {
+		nome := strings.TrimSpace(strings.Join(campi[1:], " "))
+		ips, ok, err := Intervallo(campi[0])
+		if err != nil {
+			errori = append(errori, err)
+			continue
+		}
+		if ok {
+			for _, ip := range ips {
+				hosts = append(hosts, Host{Indirizzo: ip, Nome: nome})
+			}
+			continue
+		}
+		h := Host{Indirizzo: campi[0], Nome: nome}
 		if err := ValidaIndirizzo(h.Indirizzo); err != nil {
 			errori = append(errori, err)
 			continue
@@ -268,6 +328,55 @@ func LeggiLista(testo string) ([]Host, []error) {
 		hosts = append(hosts, h)
 	}
 	return hosts, errori
+}
+
+// Intervallo espande "a.b.c.d-e", "a.b.c.d-e.f.g.h" o "a.b.c.d/n" negli
+// indirizzi che contiene. ok è false se s non è scritto come intervallo.
+func Intervallo(s string) (ips []string, ok bool, err error) {
+	var da, a uint32
+	switch {
+	case strings.Contains(s, "/"):
+		ip, rete, e := net.ParseCIDR(s)
+		if e != nil || ip.To4() == nil {
+			return nil, true, fmt.Errorf("\"%s\" non è una rete valida (es. 192.168.1.0/24)", s)
+		}
+		uni, _ := rete.Mask.Size()
+		da = binary.BigEndian.Uint32(rete.IP.To4())
+		a = da | ^binary.BigEndian.Uint32(net.IP(rete.Mask).To4())
+		if uni <= 30 { // senza indirizzo di rete e broadcast
+			da++
+			a--
+		}
+	case strings.Contains(s, "-"):
+		i := strings.Index(s, "-")
+		inizio := net.ParseIP(s[:i]).To4()
+		if inizio == nil {
+			return nil, false, nil // un nome con il trattino, es. nas-casa.local
+		}
+		fine := net.ParseIP(s[i+1:]).To4()
+		if fine == nil { // solo l'ultimo numero: 192.168.1.10-50
+			n, e := strconv.Atoi(s[i+1:])
+			if e != nil || n < 0 || n > 255 {
+				return nil, true, fmt.Errorf("\"%s\" non è un intervallo valido (es. 192.168.1.10-50)", s)
+			}
+			fine = net.IPv4(inizio[0], inizio[1], inizio[2], byte(n)).To4()
+		}
+		da, a = binary.BigEndian.Uint32(inizio), binary.BigEndian.Uint32(fine)
+		if a < da {
+			return nil, true, fmt.Errorf("\"%s\": l'intervallo finisce prima di cominciare", s)
+		}
+	default:
+		return nil, false, nil
+	}
+	if uint64(a)-uint64(da)+1 > MaxIntervallo {
+		return nil, true, fmt.Errorf("\"%s\" contiene più di %d indirizzi: dividilo in parti più piccole", s, MaxIntervallo)
+	}
+	for v := uint64(da); v <= uint64(a); v++ {
+		ip := make(net.IP, 4)
+		binary.BigEndian.PutUint32(ip, uint32(v))
+		ips = append(ips, ip.String())
+	}
+	return ips, true, nil
 }
 
 // Durata scrive una durata in modo leggibile: "45 s", "3 min", "2 h 5 min".
