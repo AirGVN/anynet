@@ -3,6 +3,7 @@ package nat
 import (
 	"net"
 	"testing"
+	"time"
 )
 
 func ip(s string) net.IP { return net.ParseIP(s).To4() }
@@ -47,6 +48,7 @@ func TestAnalizza(t *testing.T) {
 		{"un solo salto", Dati{IPPubblico: pub, Hop: hops("93.1.2.3")}, NienteCGNAT},
 		{"un solo salto anche se UPnP dice altro", Dati{IPPubblico: pub, IPWAN: ip("10.0.0.2"), Hop: hops("93.1.2.3")}, NienteCGNAT},
 		{"due salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "93.1.2.3")}, DoppioNAT},
+		{"due salti, PC con Tailscale", Dati{IPPubblico: pub, IPLocali: []net.IP{ip("100.101.102.103"), ip("192.168.50.10")}, Hop: hops("192.168.50.1", "93.1.2.3")}, DoppioNAT},
 		{"molti salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "10.1.1.1", "*", "93.1.2.3")}, CGNAT},
 		{"salti con 100.64", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "100.65.0.1")}, CGNAT},
 		{"esce di casa e non torna", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "*", "*")}, CGNAT},
@@ -91,5 +93,17 @@ func TestUPnP(t *testing.T) {
 	}
 	if loc := leggiLocation([]byte("HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:5000/rootDesc.xml\r\n\r\n")); loc != "http://192.168.1.1:5000/rootDesc.xml" {
 		t.Fatalf("location: %q", loc)
+	}
+}
+
+func TestDoppioNATInCasa(t *testing.T) {
+	h := hops("192.168.50.1", "203.0.113.7")
+	h[1].Tempo = time.Millisecond
+	v := Analizza(Dati{IPPubblico: ip("203.0.113.7"), Hop: h})
+	if v.Esito != DoppioNAT || v.Titolo != "Doppio NAT in casa, non CGNAT" {
+		t.Fatalf("verdetto: %+v", v)
+	}
+	if DescriviIPLocale(ip("100.101.102.103")) != "100.101.102.103 (VPN, es. Tailscale)" {
+		t.Fatal("IP Tailscale non etichettato")
 	}
 }

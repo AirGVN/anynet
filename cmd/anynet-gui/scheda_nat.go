@@ -182,7 +182,15 @@ func schedaNAT(a fyne.App, w fyne.Window) fyne.CanvasObject {
 				}
 				var locali []string
 				for _, l := range d.IPLocali {
-					locali = append(locali, l.String())
+					if nat.Classifica(l) == nat.TipoCGNAT {
+						continue
+					}
+					locali = append(locali, nat.DescriviIPLocale(l))
+				}
+				for _, l := range d.IPLocali {
+					if nat.Classifica(l) == nat.TipoCGNAT {
+						locali = append(locali, nat.DescriviIPLocale(l))
+					}
 				}
 				valLocale.SetText(valore(strings.Join(locali, ", "), "—"))
 				indirizzi.Show()
