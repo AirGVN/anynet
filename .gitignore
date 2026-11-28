@@ -1,0 +1,29 @@
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Editor e IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build e output
+/bin/
+/dist/
+/build/
+*.log
+
+# Ambiente e segreti
+.env
+.env.*
+
+# Report generati
+reports/
+
+# Go
+/anynet
+*.exe
+*.test
+*.out
+coverage.*
