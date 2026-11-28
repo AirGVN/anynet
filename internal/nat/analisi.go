@@ -2,6 +2,7 @@ package nat
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -13,7 +14,6 @@ type Esito int
 const (
 	Sconosciuto    Esito = iota // non abbiamo abbastanza dati
 	NienteCGNAT                 // il router ha l'IP pubblico: niente CGNAT
-	ProbabileNo                 // dal traceroute sembra di no, senza conferma dal router
 	DoppioNAT                   // il router è dietro un altro NAT (provider o secondo router)
 	ProbabileCGNAT              // dal traceroute sembra di sì, senza conferma dal router
 	CGNAT                       // confermato
@@ -39,18 +39,20 @@ type Verdetto struct {
 
 // Opzioni del controllo.
 type Opzioni struct {
-	Destinazione string        // host del traceroute, es. 8.8.8.8
-	MaxHop       int           // passaggi massimi
-	Timeout      time.Duration // attesa per ogni passaggio
-	UsaUPnP      bool          // chiede al router il suo IP WAN
+	MaxHop  int           // passaggi massimi del traceroute
+	Timeout time.Duration // attesa per ogni passaggio
+	UsaUPnP bool          // chiede al router il suo IP WAN (conferma in più)
 }
 
 // OpzioniPredefinite vanno bene quasi sempre.
 func OpzioniPredefinite() Opzioni {
-	return Opzioni{Destinazione: "8.8.8.8", MaxHop: 20, Timeout: time.Second, UsaUPnP: true}
+	return Opzioni{MaxHop: 15, Timeout: time.Second, UsaUPnP: true}
 }
 
-// Controlla raccoglie in parallelo IP pubblico, IP WAN del router e traceroute.
+// Controlla legge l'IP pubblico e poi fa un traceroute verso sé stessi:
+// se l'IP pubblico è sul router di casa risponde al primo salto, se invece
+// è su un apparecchio del provider (CGNAT) servono più salti.
+// In parallelo chiede al router il suo IP WAN via UPnP.
 // fase riceve brevi messaggi di stato; hop riceve i passaggi man mano.
 func Controlla(ctx context.Context, o Opzioni, fase func(string), hop func(Hop)) Dati {
 	if fase == nil {
@@ -58,11 +60,7 @@ func Controlla(ctx context.Context, o Opzioni, fase func(string), hop func(Hop))
 	}
 	d := Dati{IPLocali: IPLocali()}
 	var wg sync.WaitGroup
-	wg.Add(4)
-	go func() {
-		defer wg.Done()
-		d.IPPubblico, d.ErrPubblico = IPPubblico(ctx, "tcp4")
-	}()
+	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		c, annulla := context.WithTimeout(ctx, 5*time.Second)
@@ -78,22 +76,30 @@ func Controlla(ctx context.Context, o Opzioni, fase func(string), hop func(Hop))
 		defer annulla()
 		d.IPWAN, _ = IPWANRouter(c)
 	}()
-	go func() {
-		defer wg.Done()
-		ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", o.Destinazione)
-		if err != nil || len(ips) == 0 {
-			d.ErrTrace = err
-			return
-		}
-		fase("Traccio il percorso verso " + o.Destinazione + "…")
-		d.Hop, d.ErrTrace = Traceroute(ctx, ips[0], o.MaxHop, o.Timeout, hop)
-	}()
-	fase("Chiedo l'IP pubblico e interrogo il router…")
+
+	fase("Chiedo a Internet il tuo IP pubblico…")
+	d.IPPubblico, d.ErrPubblico = IPPubblico(ctx, "tcp4")
+	if d.IPPubblico != nil {
+		fase("Traceroute verso il tuo IP pubblico " + d.IPPubblico.String() + "…")
+		d.Hop, d.ErrTrace = Traceroute(ctx, d.IPPubblico, o.MaxHop, o.Timeout, hop)
+	}
 	wg.Wait()
 	return d
 }
 
-// Analizza decide se siamo sotto CGNAT.
+// SaltiVersoSe dice a quale salto ha risposto il proprio IP pubblico (0 se mai).
+func SaltiVersoSe(d Dati) int {
+	for _, h := range d.Hop {
+		if h.IP != nil && d.IPPubblico != nil && h.IP.Equal(d.IPPubblico) {
+			return h.N
+		}
+	}
+	return 0
+}
+
+// Analizza decide se siamo sotto CGNAT. Il criterio principale è il
+// traceroute verso il proprio IP pubblico: un solo salto vuol dire che
+// l'IP è sul router di casa, più salti che c'è un altro NAT davanti.
 func Analizza(d Dati) Verdetto {
 	if d.IPPubblico == nil {
 		return Verdetto{Sconosciuto, "Non riesco a capirlo",
@@ -108,57 +114,60 @@ func Analizza(d Dati) Verdetto {
 		}
 	}
 
+	n := SaltiVersoSe(d)
+	var cgnat []string
+	altri := 0 // salti dopo il primo che hanno risposto
+	for _, h := range d.Hop {
+		if h.IP == nil || h.IP.Equal(d.IPPubblico) {
+			continue
+		}
+		if Classifica(h.IP) == TipoCGNAT {
+			cgnat = append(cgnat, h.IP.String())
+		}
+		if h.N > 1 {
+			altri++
+		}
+	}
+	primo := Hop{}
+	if len(d.Hop) > 0 {
+		primo = d.Hop[0]
+	}
+
+	switch {
+	case n == 1:
+		return Verdetto{NienteCGNAT, "Non sei sotto CGNAT",
+			"Il traceroute verso il tuo IP pubblico " + pub + " arriva in 1 solo salto: quell'indirizzo è proprio sul tuo router. Puoi aprire le porte (port forwarding) direttamente sul router."}
+	case n > 1 && len(cgnat) > 0:
+		return Verdetto{CGNAT, "Sei sotto CGNAT",
+			fmt.Sprintf("Il traceroute verso il tuo IP pubblico %s fa %d salti e passa da %s, un indirizzo della rete 100.64.0.0/10 usata dai provider per il CGNAT. L'IP pubblico è condiviso con altri clienti: aprire le porte sul router non basta. Chiedi al provider un IP pubblico.", pub, n, cgnat[0])}
+	case n == 2:
+		return Verdetto{DoppioNAT, "C'è un altro NAT davanti al tuo router",
+			"Il traceroute verso il tuo IP pubblico " + pub + " fa 2 salti: l'IP non è sul tuo router ma sull'apparecchio subito dopo. Se è un modem/router di casa (o del provider) davanti al tuo, apri le porte su entrambi o mettilo in modalità bridge. Altrimenti è il CGNAT del provider."}
+	case n > 2:
+		return Verdetto{CGNAT, "Sei sotto CGNAT",
+			fmt.Sprintf("Il traceroute verso il tuo IP pubblico %s fa %d salti: l'indirizzo non è sul tuo router ma dentro la rete del provider, quindi è condiviso (CGNAT). Aprire le porte sul router non basta: chiedi al provider un IP pubblico.", pub, n)}
+	case primo.IP != nil || altri > 0:
+		// Il tuo IP non ha risposto, ma il router ha inoltrato il pacchetto
+		// invece di tenerselo: quindi l'IP pubblico non è suo.
+		return Verdetto{CGNAT, "Sei sotto CGNAT",
+			"Il traceroute verso il tuo IP pubblico " + pub + " non si ferma al tuo router: il pacchetto esce di casa e non torna. Vuol dire che l'IP pubblico non è sul tuo router ma su un apparecchio del provider (CGNAT). Aprire le porte sul router non basta."}
+	}
+
+	// Nessuno ha risposto al traceroute: ci affidiamo al router (UPnP), se possibile.
 	if d.IPWAN != nil {
 		wan := d.IPWAN.String()
 		switch {
 		case d.IPWAN.Equal(d.IPPubblico):
 			return Verdetto{NienteCGNAT, "Non sei sotto CGNAT",
-				"Il router ha l'indirizzo pubblico " + pub + ", lo stesso con cui ti vede Internet. Puoi aprire le porte (port forwarding) direttamente sul router."}
+				"Il traceroute non ha avuto risposte, ma il router dice di avere l'IP " + pub + ", lo stesso con cui ti vede Internet."}
 		case Classifica(d.IPWAN) == TipoCGNAT:
 			return Verdetto{CGNAT, "Sei sotto CGNAT",
-				"Il router ha l'indirizzo " + wan + ", che appartiene alla rete 100.64.0.0/10 usata dai provider per il CGNAT. Il tuo IP pubblico " + pub + " è condiviso con altri clienti: aprire le porte sul router non basta. Chiedi al provider un IP pubblico (a volte è gratis o costa poco)."}
-		case Classifica(d.IPWAN) == TipoPrivato:
-			return Verdetto{DoppioNAT, "Il router è dietro un altro NAT",
-				"Il router ha l'indirizzo privato " + wan + ", quindi davanti c'è un altro apparecchio che fa NAT. Se è un secondo modem/router di casa, apri le porte su entrambi (o mettilo in modalità bridge). Se no, è il provider: sei sotto CGNAT e ti serve un IP pubblico dal provider."}
+				"Il router ha l'indirizzo " + wan + ", della rete 100.64.0.0/10 usata per il CGNAT, mentre Internet ti vede come " + pub + "."}
 		default:
-			return Verdetto{CGNAT, "Sei sotto CGNAT (o usi una VPN)",
-				"Il router dice di avere l'IP " + wan + ", ma Internet ti vede come " + pub + ". Se non stai usando una VPN o un proxy, il provider sta facendo NAT davanti a te."}
+			return Verdetto{ProbabileCGNAT, "Probabilmente sei sotto CGNAT",
+				"Il router dice di avere l'IP " + wan + ", ma Internet ti vede come " + pub + ": davanti al router c'è un altro NAT (provider o secondo router), oppure stai usando una VPN."}
 		}
-	}
-
-	// Senza risposta dal router: guardiamo il percorso dopo il primo passaggio (il router di casa).
-	primoPubblico := -1
-	var cgnat, privati []string
-	for i, h := range d.Hop {
-		if h.IP == nil {
-			continue
-		}
-		t := Classifica(h.IP)
-		if t == TipoPubblico {
-			primoPubblico = i
-			break
-		}
-		if i == 0 {
-			continue
-		}
-		if t == TipoCGNAT {
-			cgnat = append(cgnat, h.IP.String())
-		} else if t == TipoPrivato {
-			privati = append(privati, h.IP.String())
-		}
-	}
-	nota := " Per una risposta sicura attiva l'UPnP sul router, oppure confronta l'IP WAN che vedi nella pagina del router con " + pub + "."
-	switch {
-	case len(cgnat) > 0:
-		return Verdetto{ProbabileCGNAT, "Probabilmente sei sotto CGNAT",
-			"Subito dopo il tuo router i pacchetti passano da " + cgnat[0] + ", un indirizzo della rete 100.64.0.0/10 usata per il CGNAT." + nota}
-	case len(privati) > 0:
-		return Verdetto{DoppioNAT, "Possibile doppio NAT o CGNAT",
-			"Dopo il tuo router c'è ancora un indirizzo privato (" + privati[0] + "): può essere un secondo router di casa, il CGNAT del provider o solo la rete interna del provider." + nota}
-	case primoPubblico >= 1:
-		return Verdetto{ProbabileNo, "Probabilmente non sei sotto CGNAT",
-			"Subito dopo il tuo router i pacchetti escono su Internet, senza passare da indirizzi privati o di CGNAT." + nota}
 	}
 	return Verdetto{Sconosciuto, "Non riesco a capirlo",
-		"Il router non risponde via UPnP e il traceroute non ha dato abbastanza informazioni." + nota}
+		"Nessuno ha risposto al traceroute verso il tuo IP pubblico " + pub + " (forse il router blocca il ping). Prova ad aumentare il tempo di risposta dall'ingranaggio, oppure confronta l'IP WAN nella pagina del router con " + pub + "."}
 }
