@@ -1,166 +1,69 @@
-// Anynet GUI: finestra semplice per la scansione delle porte.
+// Anynet GUI: multitool di diagnostica di rete, uno strumento per scheda.
 package main
 
 import (
-	"fmt"
-	"net"
-	"strings"
-	"time"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-
-	"github.com/AirGVN/anynet/internal/scan"
 )
 
-// Insiemi di porte proposti all'utente, dal più veloce al più completo.
-var insiemi = []struct{ nome, porte string }{
-	{"Porte comuni (veloce)", "21,22,23,25,53,80,110,143,443,445,3306,3389,5432,6379,8080"},
-	{"Prime 1024 porte", "1-1024"},
-	{"Tutte le porte", "1-65535"},
-}
-
-// descrizioni spiega in parole semplici a cosa serve un servizio.
-var descrizioni = map[string]string{
-	"ftp":        "Trasferimento file",
-	"ssh":        "Accesso remoto sicuro",
-	"telnet":     "Accesso remoto non cifrato",
-	"smtp":       "Invio email",
-	"dns":        "Risoluzione nomi",
-	"http":       "Sito web",
-	"pop3":       "Ricezione email",
-	"imap":       "Ricezione email",
-	"https":      "Sito web sicuro",
-	"smb":        "Condivisione file Windows",
-	"mysql":      "Database MySQL",
-	"rdp":        "Desktop remoto Windows",
-	"postgresql": "Database PostgreSQL",
-	"redis":      "Database Redis",
-	"http-alt":   "Sito web (porta alternativa)",
-}
-
 func main() {
-	a := app.New()
+	a := app.NewWithID("it.airgvn.anynet")
 	w := a.NewWindow("Anynet")
-	w.Resize(fyne.NewSize(520, 560))
+	w.Resize(fyne.NewSize(820, 580))
+	w.SetContent(costruisci(a, w))
+	w.ShowAndRun()
+}
 
-	host := widget.NewEntry()
-	host.SetPlaceHolder("Indirizzo da controllare, es. 192.168.1.1 o example.com")
-
-	nomi := make([]string, len(insiemi))
-	for i, s := range insiemi {
-		nomi[i] = s.nome
-	}
-	scelta := widget.NewSelect(nomi, nil)
-	scelta.SetSelectedIndex(0)
-
-	stato := widget.NewLabel("Scrivi un indirizzo e premi Scansiona.")
-	stato.Wrapping = fyne.TextWrapWord
-	barra := widget.NewProgressBar()
-	barra.Hide()
-
-	var righe []scan.Risultato
-	tabella := widget.NewTable(
-		func() (int, int) { return len(righe) + 1, 3 },
-		func() fyne.CanvasObject { return widget.NewLabel("Desktop remoto Windows") },
-		func(id widget.TableCellID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
-			l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
-			if id.Row == 0 {
-				l.SetText([]string{"Porta", "Servizio", "A cosa serve"}[id.Col])
-				return
-			}
-			r := righe[id.Row-1]
-			switch id.Col {
-			case 0:
-				l.SetText(fmt.Sprint(r.Porta))
-			case 1:
-				l.SetText(valore(r.Servizio, "sconosciuto"))
-			case 2:
-				l.SetText(valore(descrizioni[r.Servizio], "—"))
-			}
-		},
-	)
-	tabella.SetColumnWidth(0, 70)
-	tabella.SetColumnWidth(1, 120)
-	tabella.SetColumnWidth(2, 260)
-
-	var bottone *widget.Button
-	bottone = widget.NewButtonWithIcon("Scansiona", theme.SearchIcon(), func() {
-		h := strings.TrimSpace(host.Text)
-		if h == "" {
-			stato.SetText("Scrivi prima un indirizzo.")
-			return
-		}
-		porte, _ := scan.ParsePorte(insiemi[scelta.SelectedIndex()].porte)
-
-		bottone.Disable()
-		righe = nil
-		tabella.Refresh()
-		barra.SetValue(0)
-		barra.Show()
-		stato.SetText("Controllo " + h + "…")
-
-		go func() {
-			fine := func(msg string) {
-				fyne.Do(func() {
-					barra.Hide()
-					stato.SetText(msg)
-					bottone.Enable()
-				})
-			}
-			if _, err := net.LookupHost(h); err != nil {
-				fine("Non trovo l'indirizzo \"" + h + "\". Controlla di averlo scritto bene.")
-				return
-			}
-			fyne.Do(func() { stato.SetText("Misuro la velocità di risposta di " + h + "…") })
-			timeout := scan.StimaTimeout(h, 800*time.Millisecond)
-			fyne.Do(func() { stato.SetText(fmt.Sprintf("Controllo %d porte su %s…", len(porte), h)) })
-			inizio := time.Now()
-			ris := scan.TCPConAvanzamento(h, porte, timeout, 1000, func(fatte, totale int) {
-				if fatte%50 == 0 || fatte == totale {
-					fyne.Do(func() { barra.SetValue(float64(fatte) / float64(totale)) })
-				}
-			})
-			var aperte []scan.Risultato
-			for _, r := range ris {
-				if r.Aperta {
-					aperte = append(aperte, r)
-				}
-			}
-			durata := time.Since(inizio).Round(100 * time.Millisecond)
-			fyne.Do(func() {
-				righe = aperte
-				tabella.Refresh()
-			})
-			if len(aperte) == 0 {
-				fine(fmt.Sprintf("Nessuna porta aperta su %s (%d controllate in %s).", h, len(porte), durata))
-			} else {
-				fine(fmt.Sprintf("%d porte aperte su %s (%d controllate in %s).", len(aperte), h, len(porte), durata))
-			}
-		}()
+// costruisci crea il contenuto della finestra: menu laterale e schede.
+func costruisci(a fyne.App, w fyne.Window) fyne.CanvasObject {
+	porte := nuovoTestPorte(a, w)
+	var schede *container.AppTabs
+	disc := nuovaDiscovery(a, w, func(ip string) {
+		// Dalla Discovery si passa al test porte del dispositivo scelto.
+		porte.imposta(ip)
+		schede.SelectIndex(1)
 	})
-	bottone.Importance = widget.HighImportance
-	host.OnSubmitted = func(string) { bottone.OnTapped() }
+
+	schede = container.NewAppTabs(
+		container.NewTabItemWithIcon("Discovery", theme.SearchIcon(), disc.contenuto),
+		container.NewTabItemWithIcon("Port forwarding test", theme.ComputerIcon(), porte.contenuto),
+		container.NewTabItemWithIcon("Ping", theme.MediaPlayIcon(), nuovoPing(a, w)),
+		container.NewTabItemWithIcon("Traceroute", theme.NavigateNextIcon(), prossimamente("Traceroute", "Mostra il percorso dei pacchetti verso una destinazione, router dopo router.")),
+		container.NewTabItemWithIcon("DNS", theme.InfoIcon(), prossimamente("DNS", "Cerca indirizzi e record DNS di un nome di dominio.")),
+	)
+	schede.SetTabLocation(container.TabLocationLeading)
 
 	avviso := widget.NewLabel("Usa Anynet solo su reti e dispositivi per cui hai l'autorizzazione.")
 	avviso.TextStyle = fyne.TextStyle{Italic: true}
-	avviso.Wrapping = fyne.TextWrapWord
+	avviso.Importance = widget.LowImportance
 
-	alto := container.NewVBox(
-		widget.NewLabelWithStyle("Scansione porte", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		host,
-		scelta,
-		bottone,
-		barra,
-		stato,
+	return container.NewBorder(nil, avviso, nil, nil, schede)
+}
+
+// intestazione è la parte alta di ogni scheda: titolo, descrizione e,
+// se impostazioni non è nil, l'ingranaggio che le apre.
+func intestazione(titolo, descrizione string, impostazioni func()) fyne.CanvasObject {
+	t := widget.NewLabelWithStyle(titolo, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	t.SizeName = theme.SizeNameSubHeadingText
+	d := widget.NewLabel(descrizione)
+	d.Wrapping = fyne.TextWrapWord
+	testo := container.NewVBox(t, d)
+	if impostazioni == nil {
+		return testo
+	}
+	ingranaggio := widget.NewButtonWithIcon("", theme.SettingsIcon(), impostazioni)
+	ingranaggio.Importance = widget.LowImportance
+	return container.NewBorder(nil, nil, nil, container.NewVBox(ingranaggio), testo)
+}
+
+func prossimamente(titolo, descrizione string) fyne.CanvasObject {
+	return container.NewBorder(
+		intestazione(titolo, descrizione, nil), nil, nil, nil,
+		container.NewCenter(widget.NewLabel("In arrivo in una prossima versione.")),
 	)
-	w.SetContent(container.NewBorder(alto, avviso, nil, nil, tabella))
-	w.Canvas().Focus(host)
-	w.ShowAndRun()
 }
 
 func valore(s, predefinito string) string {
