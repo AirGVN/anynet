@@ -283,14 +283,25 @@ func LeggiFile(testo string) ([]Host, []error) {
 		if riga == "" || strings.HasPrefix(riga, "#") {
 			continue
 		}
+		// Il separatore è il primo trovato tra tabulazione, punto e virgola e
+		// virgola: così un nome con la virgola dentro (es. dal file esportato
+		// da Anynet, che usa il punto e virgola) resta intero.
+		sep := ','
+		if strings.ContainsRune(riga, '\t') {
+			sep = '\t'
+		} else if strings.ContainsRune(riga, ';') {
+			sep = ';'
+		}
 		var campi []string
-		for _, c := range strings.FieldsFunc(riga, func(r rune) bool { return r == ',' || r == ';' || r == '\t' }) {
+		for _, c := range strings.FieldsFunc(riga, func(r rune) bool { return r == sep }) {
 			if c = strings.Trim(strings.TrimSpace(c), `"`); c != "" {
 				campi = append(campi, c)
 			}
 		}
+		unisci := ", "
 		if len(campi) == 1 { // nessun separatore di colonna: "indirizzo nome"
 			campi = strings.Fields(campi[0])
+			unisci = " "
 		}
 		if len(campi) == 0 {
 			continue
@@ -299,9 +310,26 @@ func LeggiFile(testo string) ([]Host, []error) {
 		case "ip", "indirizzo", "indirizzi", "address", "host", "hostname":
 			continue // intestazione
 		}
-		righe = append(righe, []string{campi[0], strings.Join(campi[1:], " ")})
+		righe = append(righe, []string{campi[0], strings.Join(campi[1:], unisci)})
 	}
 	return leggiRighe(righe)
+}
+
+// ScriviFile prepara la lista dei dispositivi come file CSV che si apre
+// direttamente con Excel (separatore punto e virgola, UTF-8 con BOM, righe
+// CRLF) e che LeggiFile sa reimportare.
+func ScriviFile(hosts []Host) string {
+	var b strings.Builder
+	b.WriteString("\ufeffIndirizzo;Nome\r\n")
+	for _, h := range hosts {
+		b.WriteString(campoCSV(h.Indirizzo) + ";" + campoCSV(h.Nome) + "\r\n")
+	}
+	return b.String()
+}
+
+// campoCSV toglie i caratteri che spezzerebbero la riga o la colonna.
+func campoCSV(s string) string {
+	return strings.NewReplacer(";", ",", "\r", " ", "\n", " ", "\t", " ", `"`, "'").Replace(strings.TrimSpace(s))
 }
 
 func leggiRighe(righe [][]string) ([]Host, []error) {

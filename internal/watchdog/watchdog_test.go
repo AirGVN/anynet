@@ -291,3 +291,23 @@ func TestLeggiFile(t *testing.T) {
 		t.Fatalf("host letti male: %+v", h)
 	}
 }
+
+func TestScriviFileReimporta(t *testing.T) {
+	lista := []Host{
+		{Indirizzo: "192.168.1.10", Nome: "NAS di casa"},
+		{Indirizzo: "stampante.local", Nome: "Stampante, piano 1"},
+		{Indirizzo: "10.0.0.5", Nome: ""},
+		{Indirizzo: "10.0.0.6", Nome: "Riga;strana\ncon \"virgolette\""},
+	}
+	file := ScriviFile(lista)
+	if !strings.HasPrefix(file, "\ufeffIndirizzo;Nome\r\n") {
+		t.Fatalf("intestazione sbagliata: %q", file)
+	}
+	h, err := LeggiFile(file)
+	if len(err) != 0 {
+		t.Fatal(err)
+	}
+	if len(h) != 4 || h[0] != lista[0] || h[1] != lista[1] || h[2] != lista[2] || h[3].Nome != "Riga,strana con 'virgolette'" {
+		t.Fatalf("reimportati male: %+v", h)
+	}
+}

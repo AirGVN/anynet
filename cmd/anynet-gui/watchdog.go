@@ -230,8 +230,34 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		d.Resize(fyne.NewSize(700, 500))
 		d.Show()
 	}
+	esporta := func() {
+		elenco := copiaHosts()
+		if len(elenco) == 0 {
+			stato.SetText("La lista è vuota: non c'è niente da esportare.")
+			return
+		}
+		d := dialog.NewFileSave(func(f fyne.URIWriteCloser, err error) {
+			if err != nil || f == nil {
+				return
+			}
+			_, err = io.WriteString(f, watchdog.ScriviFile(elenco))
+			if e := f.Close(); err == nil {
+				err = e
+			}
+			if err != nil {
+				stato.SetText("Non riesco a salvare il file: " + err.Error())
+				return
+			}
+			stato.SetText(fmt.Sprintf("Esportati %d dispositivi in %s. Si apre con Excel e si può reimportare con Importa file.", len(elenco), f.URI().Name()))
+		}, w)
+		d.SetFileName("watchdog-dispositivi.csv")
+		d.SetFilter(storage.NewExtensionFileFilter([]string{".csv", ".CSV"}))
+		d.Resize(fyne.NewSize(700, 500))
+		d.Show()
+	}
 	bottoneAggiungi := widget.NewButtonWithIcon("Aggiungi", theme.ContentAddIcon(), aggiungi)
 	bottoneImporta := widget.NewButtonWithIcon("Importa file…", theme.FolderOpenIcon(), importa)
+	bottoneEsporta := widget.NewButtonWithIcon("Esporta…", theme.DocumentSaveIcon(), esporta)
 
 	// Invio degli avvisi su tutti i canali attivi.
 	invia := func(av watchdog.Avviso, caduto bool) {
@@ -343,7 +369,7 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 
 	alto := container.NewVBox(
 		intestazione("IP Watchdog", "Tiene d'occhio una lista di dispositivi e ti avvisa (notifica, email, telefono, chat…) se uno smette di rispondere.", func() { imp.mostra(w) }),
-		container.NewBorder(nil, nil, nil, container.NewHBox(bottoneAggiungi, bottoneImporta), voce),
+		container.NewBorder(nil, nil, nil, container.NewHBox(bottoneAggiungi, bottoneImporta, bottoneEsporta), voce),
 		container.NewBorder(nil, nil, nil, bottoneAvvisi, avvia),
 		stato,
 	)
