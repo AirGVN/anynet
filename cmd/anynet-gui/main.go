@@ -13,6 +13,7 @@ import (
 func main() {
 	a := app.NewWithID("it.airgvn.anynet")
 	a.SetIcon(icona())
+	attendiChiusuraPrecedente()
 
 	if !istanzaAttiva() {
 		avvia(a)
@@ -43,9 +44,10 @@ func main() {
 func avvia(a fyne.App) {
 	w := a.NewWindow("Anynet")
 	w.Resize(fyne.NewSize(900, 720))
-	w.SetContent(costruisci(a, w))
+	ag := avviaAggiornamenti(a, w)
+	w.SetContent(costruisci(a, w, ag))
 	w.SetMaster()
-	areaNotifica(a, w)
+	areaNotifica(a, w, ag)
 	ascoltaIstanze(func() { riporta(w) })
 	w.CenterOnScreen()
 	w.Show()
@@ -54,13 +56,14 @@ func avvia(a fyne.App) {
 // areaNotifica mette Anynet vicino all'orologio: la X nasconde la finestra
 // (Anynet resta attivo lì), mentre "Esci" dal menu dell'icona lo chiude
 // davvero. Ridurre a icona resta il normale comportamento di Windows.
-func areaNotifica(a fyne.App, w fyne.Window) {
+func areaNotifica(a fyne.App, w fyne.Window, ag *aggiornamenti) {
 	desk, ok := a.(desktop.App)
 	if !ok {
 		return
 	}
 	desk.SetSystemTrayMenu(fyne.NewMenu("Anynet",
 		fyne.NewMenuItem("Apri Anynet", func() { riporta(w) }),
+		fyne.NewMenuItem("Cerca aggiornamenti", func() { riporta(w); go ag.controlla(true) }),
 		fyne.NewMenuItemSeparator(),
 		&fyne.MenuItem{Label: "Esci", IsQuit: true, Action: a.Quit},
 	))
@@ -76,7 +79,7 @@ func areaNotifica(a fyne.App, w fyne.Window) {
 }
 
 // costruisci crea il contenuto della finestra: menu laterale e schede.
-func costruisci(a fyne.App, w fyne.Window) fyne.CanvasObject {
+func costruisci(a fyne.App, w fyne.Window, ag *aggiornamenti) fyne.CanvasObject {
 	porte := nuovoTestPorte(a, w)
 	var schede *container.AppTabs
 	disc := nuovaDiscovery(a, w, func(ip string) {
@@ -101,7 +104,7 @@ func costruisci(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	avviso.TextStyle = fyne.TextStyle{Italic: true}
 	avviso.Importance = widget.LowImportance
 
-	return container.NewBorder(nil, avviso, nil, nil, schede)
+	return container.NewBorder(nil, container.NewBorder(nil, nil, nil, barraVersione(ag), avviso), nil, nil, schede)
 }
 
 // intestazione è la parte alta di ogni scheda: titolo, descrizione e,
