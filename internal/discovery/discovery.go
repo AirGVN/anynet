@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AirGVN/anynet/internal/oui"
 	"github.com/AirGVN/anynet/internal/ping"
 )
 
@@ -23,17 +24,21 @@ type Rete struct {
 	Interfaccia string
 	IP          net.IP     // indirizzo di questo computer
 	Rete        *net.IPNet // es. 192.168.1.0/24
+	MAC         net.HardwareAddr
 }
 
 func (r Rete) String() string { return r.Rete.String() + " (" + r.Interfaccia + ")" }
 
 // Dispositivo è un host che ha risposto.
 type Dispositivo struct {
-	IP     net.IP
-	Nome   string
-	Tempo  time.Duration
-	Metodo string
-	Questo bool // è questo computer
+	IP         net.IP
+	Nome       string
+	MAC        net.HardwareAddr // nil se non trovato (es. dispositivo dietro un router)
+	Produttore string           // dal MAC; "" se sconosciuto
+	Tempo      time.Duration
+	Metodo     string     // "icmp", "tcp" o "arp"
+	Servizi    []Servizio // porte comuni aperte
+	Questo     bool       // è questo computer
 }
 
 // RetiLocali elenca le reti IPv4 delle interfacce attive (esclusa loopback).
@@ -57,7 +62,7 @@ func RetiLocali() ([]Rete, error) {
 				continue
 			}
 			rete := &net.IPNet{IP: n.IP.To4().Mask(n.Mask), Mask: n.Mask}
-			reti = append(reti, Rete{Interfaccia: i.Name, IP: n.IP.To4(), Rete: rete})
+			reti = append(reti, Rete{Interfaccia: i.Name, IP: n.IP.To4(), Rete: rete, MAC: i.HardwareAddr})
 		}
 	}
 	return reti, nil
@@ -105,7 +110,8 @@ func Host(n *net.IPNet) ([]net.IP, error) {
 type Opzioni struct {
 	Paralleli int
 	Timeout   time.Duration
-	Nomi      bool // cerca il nome di ogni dispositivo (DNS inverso)
+	Nomi      bool // cerca il nome di ogni dispositivo (DNS, NetBIOS, mDNS)
+	Servizi   bool // controlla le porte più comuni dei dispositivi trovati
 }
 
 // Cerca controlla ogni indirizzo della rete con ping ICMP e TCP in
@@ -119,11 +125,23 @@ func Cerca(ctx context.Context, n *net.IPNet, o Opzioni, avanzamento func(fatte,
 	if o.Paralleli < 1 {
 		o.Paralleli = 1
 	}
-	miei := map[string]bool{}
+	miei := map[string]net.HardwareAddr{}
+	var locali []*net.IPNet
 	if reti, err := RetiLocali(); err == nil {
 		for _, r := range reti {
-			miei[r.IP.String()] = true
+			miei[r.IP.String()] = r.MAC
+			locali = append(locali, r.Rete)
 		}
+	}
+	// Il MAC si vede solo nelle reti a cui il computer è collegato
+	// direttamente: oltre un router si vedrebbe quello del router.
+	inLocale := func(ip net.IP) bool {
+		for _, l := range locali {
+			if l.Contains(ip) {
+				return true
+			}
+		}
+		return false
 	}
 
 	var (
@@ -142,12 +160,27 @@ func Cerca(ctx context.Context, n *net.IPNet, o Opzioni, avanzamento func(fatte,
 		go func(ip net.IP) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			d, ok := sonda(ip, o.Timeout)
+			locale := inLocale(ip)
+			d, ok := sonda(ip, o.Timeout, locale)
 			if ok {
-				d.Questo = miei[ip.String()]
-				if o.Nomi {
-					d.Nome = nome(ctx, ip)
+				mac, questo := miei[ip.String()]
+				d.Questo = questo
+				if questo {
+					d.MAC = mac
+				} else if d.MAC == nil && locale {
+					d.MAC = macInCache(ip)
 				}
+				d.Produttore = oui.Produttore(d.MAC)
+				var wg sync.WaitGroup
+				if o.Nomi {
+					wg.Add(1)
+					go func() { defer wg.Done(); d.Nome = nome(ctx, ip) }()
+				}
+				if o.Servizi {
+					wg.Add(1)
+					go func() { defer wg.Done(); d.Servizi = servizi(ip, min(o.Timeout, time.Second)) }()
+				}
+				wg.Wait()
 			}
 			mu.Lock()
 			if ok {
@@ -168,31 +201,65 @@ func Cerca(ctx context.Context, n *net.IPNet, o Opzioni, avanzamento func(fatte,
 	return trovati, ctx.Err()
 }
 
-// sonda prova ICMP e TCP insieme e tiene la prima risposta.
-func sonda(ip net.IP, timeout time.Duration) (Dispositivo, bool) {
-	ch := make(chan ping.Risposta, 2)
+// sonda prova ICMP, TCP e (nelle reti locali) ARP insieme. Basta una
+// risposta per dire che il dispositivo c'è; dall'ARP arriva anche il MAC.
+func sonda(ip net.IP, timeout time.Duration, locale bool) (Dispositivo, bool) {
+	type esito struct {
+		r   ping.Risposta
+		mac net.HardwareAddr
+		arp bool
+	}
+	ch := make(chan esito, 3)
+	attese := 2
 	go func() {
 		r, err := ping.Uno(ip, timeout)
 		if err != nil {
 			r = ping.Risposta{}
 		}
-		ch <- r
+		ch <- esito{r: r}
 	}()
-	go func() { ch <- ping.TCP(ip, timeout) }()
-	for range 2 {
-		if r := <-ch; r.Raggiunto {
-			return Dispositivo{IP: ip, Tempo: r.Tempo, Metodo: r.Metodo}, true
+	go func() { ch <- esito{r: ping.TCP(ip, timeout)} }()
+	if locale {
+		attese++
+		go func() {
+			mac, t, ok := arpAttivo(ip)
+			ch <- esito{r: ping.Risposta{Raggiunto: ok, Tempo: t, Metodo: "arp"}, mac: mac, arp: true}
+		}()
+	}
+	// Dopo il tempo massimo non si aspetta più l'ARP, che su Windows
+	// per gli indirizzi vuoti impiega qualche secondo a rinunciare.
+	scadenza := time.NewTimer(timeout + 300*time.Millisecond)
+	defer scadenza.Stop()
+	var d Dispositivo
+	trovato, arpFatto := false, !locale
+	for attese > 0 && !(trovato && arpFatto) {
+		select {
+		case e := <-ch:
+			attese--
+			if e.arp {
+				arpFatto = true
+				d.MAC = e.mac
+			}
+			if e.r.Raggiunto && (!trovato || d.Metodo == "arp") {
+				d.Tempo, d.Metodo = e.r.Tempo, e.r.Metodo
+				trovato = true
+			}
+		case <-scadenza.C:
+			attese = 0
 		}
 	}
-	return Dispositivo{}, false
+	if !trovato {
+		return Dispositivo{}, false
+	}
+	d.IP = ip
+	return d, true
 }
 
-func nome(ctx context.Context, ip net.IP) string {
-	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	defer cancel()
-	nomi, err := net.DefaultResolver.LookupAddr(ctx, ip.String())
-	if err != nil || len(nomi) == 0 {
-		return ""
+func isZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
 	}
-	return strings.TrimSuffix(nomi[0], ".")
+	return true
 }
