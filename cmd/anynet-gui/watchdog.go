@@ -91,7 +91,6 @@ func schedaWatchdog(a fyne.App, w fyne.Window) fyne.CanvasObject {
 			dett := widget.NewLabel("")
 			dett.Truncation = fyne.TextTruncateEllipsis
 			togli := widget.NewButtonWithIcon("", theme.DeleteIcon(), nil)
-			togli.Importance = widget.LowImportance
 			return container.NewBorder(nil, nil, widget.NewIcon(nil), togli, container.NewGridWithColumns(2, nome, dett))
 		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
