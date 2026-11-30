@@ -13,6 +13,7 @@ import (
 func main() {
 	a := app.NewWithID("it.airgvn.anynet")
 	a.SetIcon(icona())
+	applicaTema(a)
 	attendiChiusuraPrecedente()
 
 	if !istanzaAttiva() {
@@ -104,7 +105,7 @@ func costruisci(a fyne.App, w fyne.Window, ag *aggiornamenti) fyne.CanvasObject 
 	avviso.TextStyle = fyne.TextStyle{Italic: true}
 	avviso.Importance = widget.LowImportance
 
-	return container.NewBorder(nil, container.NewBorder(nil, nil, nil, barraVersione(ag), avviso), nil, nil, schede)
+	return container.NewBorder(nil, container.NewBorder(nil, nil, nil, container.NewHBox(selettoreTema(a), barraVersione(ag)), avviso), nil, nil, schede)
 }
 
 // intestazione è la parte alta di ogni scheda: titolo, descrizione e,
@@ -119,7 +120,6 @@ func intestazione(titolo, descrizione string, impostazioni func()) fyne.CanvasOb
 		return testo
 	}
 	ingranaggio := widget.NewButtonWithIcon("", theme.SettingsIcon(), impostazioni)
-	ingranaggio.Importance = widget.LowImportance
 	return container.NewBorder(nil, nil, nil, container.NewVBox(ingranaggio), testo)
 }
 
