@@ -6,6 +6,8 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -13,10 +15,16 @@ permissions:
 jobs:
   windows:
     runs-on: ubuntu-latest
+    # Una release creata dal sito fa scattare sia "push" del tag sia
+    # "release": basta uno dei due.
+    concurrency: release-${{ github.event.release.tag_name || github.ref_name }}
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-go@v5
         with:
@@ -33,7 +41,7 @@ jobs:
         run: |
           go install github.com/tc-hib/go-winres@v0.3.3
           ~/go/bin/go-winres make --in winres/winres.json \
-            --product-version "$GITHUB_REF_NAME" --file-version "$GITHUB_REF_NAME"
+            --product-version "$TAG" --file-version "$TAG"
 
       - name: Compila Anynet.exe
         env:
@@ -44,12 +52,18 @@ jobs:
         run: |
           mkdir -p dist
           go build -trimpath \
-            -ldflags "-H windowsgui -w -X main.versione=$GITHUB_REF_NAME -X main.repoAggiornamenti=$GITHUB_REPOSITORY" \
+            -ldflags "-H windowsgui -w -X main.versione=$TAG -X main.repoAggiornamenti=$GITHUB_REPOSITORY" \
             -o dist/Anynet.exe ./cmd/anynet-gui
 
       - name: Pubblica la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/Anynet.exe \
-            --title "Anynet $GITHUB_REF_NAME" --generate-notes --verify-tag
+          # Se la release è stata creata a mano dal sito (che crea anche il
+          # tag) si aggiunge solo l'exe, altrimenti la si crea.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Anynet.exe --clobber
+          else
+            gh release create "$TAG" dist/Anynet.exe \
+              --title "Anynet $TAG" --generate-notes --verify-tag
+          fi
