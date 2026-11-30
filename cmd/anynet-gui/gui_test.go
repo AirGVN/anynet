@@ -19,7 +19,7 @@ func TestCostruisci(t *testing.T) {
 	a := test.NewApp()
 	w := test.NewWindow(nil)
 	w.Resize(fyne.NewSize(900, 720))
-	w.SetContent(costruisci(a, w))
+	w.SetContent(costruisci(a, w, &aggiornamenti{a: a, w: w}))
 	dir := os.Getenv("ANYNET_SCREENSHOT")
 	tabs := w.Content().(*fyne.Container).Objects[0].(*container.AppTabs)
 	if len(tabs.Items) != 8 {
@@ -79,5 +79,21 @@ func TestEsportaIcona(t *testing.T) {
 		if err := os.WriteFile(f, disegnaIcona(256), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestAccorcia(t *testing.T) {
+	if got := accorcia("  ciao  ", 10); got != "ciao" {
+		t.Errorf("accorcia = %q", got)
+	}
+	if got := accorcia("àèìòùàèìòù", 3); got != "àèì…" {
+		t.Errorf("accorcia = %q", got)
+	}
+}
+
+func TestPulisciNote(t *testing.T) {
+	in := "## What's Changed\r\n* Schede Traceroute e DNS by @AirGVN in https://github.com/AirGVN/anynet/pull/10\r\n\r\n\r\n**Full Changelog**: https://x"
+	if got, atteso := pulisciNote(in), "• Schede Traceroute e DNS"; got != atteso {
+		t.Errorf("pulisciNote = %q, atteso %q", got, atteso)
 	}
 }

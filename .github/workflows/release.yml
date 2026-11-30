@@ -1,0 +1,55 @@
+# Pubblica una release con Anynet.exe a ogni tag vX.Y.Z.
+# Le copie di Anynet già installate la trovano da sole e propongono
+# l'aggiornamento.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Compilatore per Windows
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Test
+        run: go test ./internal/...
+
+      - name: Icona e versione nell'exe
+        working-directory: cmd/anynet-gui
+        run: |
+          go install github.com/tc-hib/go-winres@v0.3.3
+          ~/go/bin/go-winres make --in winres/winres.json \
+            --product-version "$GITHUB_REF_NAME" --file-version "$GITHUB_REF_NAME"
+
+      - name: Compila Anynet.exe
+        env:
+          CGO_ENABLED: "1"
+          GOOS: windows
+          GOARCH: amd64
+          CC: x86_64-w64-mingw32-gcc
+        run: |
+          mkdir -p dist
+          go build -trimpath \
+            -ldflags "-H windowsgui -w -X main.versione=$GITHUB_REF_NAME -X main.repoAggiornamenti=$GITHUB_REPOSITORY" \
+            -o dist/Anynet.exe ./cmd/anynet-gui
+
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Anynet.exe \
+            --title "Anynet $GITHUB_REF_NAME" --generate-notes --verify-tag
