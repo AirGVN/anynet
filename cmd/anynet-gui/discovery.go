@@ -24,7 +24,8 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 	imp := &impostazioni{app: a, titolo: "Discovery", campi: []campo{
 		{chiave: "disc.paralleli", etichetta: "Indirizzi in parallelo", aiuto: "Quanti indirizzi controllare insieme", pred: 128, min: 1, max: 1024},
 		{chiave: "disc.timeout", etichetta: "Tempo di risposta ping (ms)", aiuto: "Attesa massima per ogni dispositivo", pred: 800, min: 50, max: 10000},
-		{chiave: "disc.nomi", etichetta: "Cerca i nomi", aiuto: "Chiede al DNS il nome di ogni dispositivo", pred: 1, min: 0, max: 1, interruttore: true},
+		{chiave: "disc.nomi", etichetta: "Cerca i nomi", aiuto: "Chiede il nome di ogni dispositivo (DNS, NetBIOS, Bonjour)", pred: 1, min: 0, max: 1, interruttore: true},
+		{chiave: "disc.servizi", etichetta: "Cerca i servizi", aiuto: "Controlla siti web, cartelle condivise, desktop remoto ecc. di ogni dispositivo", pred: 1, min: 0, max: 1, interruttore: true},
 	}}
 
 	// Reti a cui è collegato il computer, proposte nel menu.
@@ -50,44 +51,7 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 	barra := widget.NewProgressBar()
 	barra.Hide()
 
-	var righe []discovery.Dispositivo
-	tabella := widget.NewTable(
-		func() (int, int) { return len(righe) + 1, 4 },
-		func() fyne.CanvasObject { return widget.NewLabel("nome-dispositivo.local") },
-		func(id widget.TableCellID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
-			l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
-			if id.Row == 0 {
-				l.SetText([]string{"Indirizzo", "Nome", "Risposta", "Note"}[id.Col])
-				return
-			}
-			d := righe[id.Row-1]
-			switch id.Col {
-			case 0:
-				l.SetText(d.IP.String())
-			case 1:
-				l.SetText(valore(d.Nome, "—"))
-			case 2:
-				l.SetText(tempo(d.Tempo))
-			case 3:
-				if d.Questo {
-					l.SetText("questo PC")
-				} else {
-					l.SetText("")
-				}
-			}
-		},
-	)
-	tabella.SetColumnWidth(0, 130)
-	tabella.SetColumnWidth(1, 220)
-	tabella.SetColumnWidth(2, 90)
-	tabella.SetColumnWidth(3, 100)
-	tabella.OnSelected = func(id widget.TableCellID) {
-		tabella.UnselectAll()
-		if id.Row > 0 && id.Row <= len(righe) {
-			apriPorte(righe[id.Row-1].IP.String())
-		}
-	}
+	tab := nuovaTabellaDiscovery(a, apriPorte)
 
 	var annulla context.CancelFunc
 	var bottone *widget.Button
@@ -109,13 +73,13 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 			Paralleli: imp.int("disc.paralleli"),
 			Timeout:   imp.ms("disc.timeout"),
 			Nomi:      imp.bool("disc.nomi"),
+			Servizi:   imp.bool("disc.servizi"),
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		annulla = cancel
 		bottone.SetText("Ferma")
 		bottone.SetIcon(theme.MediaStopIcon())
-		righe = nil
-		tabella.Refresh()
+		tab.imposta(nil)
 		barra.SetValue(0)
 		barra.Show()
 		stato.SetText("Cerco dispositivi in " + n.String() + "…")
@@ -131,8 +95,7 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 			fyne.Do(func() {
 				cancel()
 				annulla = nil
-				righe = trovati
-				tabella.Refresh()
+				tab.imposta(trovati)
 				barra.Hide()
 				bottone.SetText("Cerca dispositivi")
 				bottone.SetIcon(theme.SearchIcon())
@@ -141,7 +104,7 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 					msg = fmt.Sprintf("Ricerca fermata: %d dispositivi trovati finora.", len(trovati))
 				}
 				if len(trovati) > 0 {
-					msg += " Clicca un dispositivo per controllarne le porte."
+					msg += " Clicca un dispositivo per vederne i servizi o controllarne le porte, clicca un titolo per ordinare."
 				}
 				stato.SetText(msg)
 			})
@@ -156,7 +119,7 @@ func nuovaDiscovery(a fyne.App, w fyne.Window, apriPorte func(ip string)) *sched
 		barra,
 		stato,
 	)
-	return &schedaDiscovery{contenuto: container.NewBorder(alto, nil, nil, nil, tabella)}
+	return &schedaDiscovery{contenuto: container.NewBorder(alto, nil, nil, nil, tab.tabella)}
 }
 
 func tempo(d time.Duration) string {
