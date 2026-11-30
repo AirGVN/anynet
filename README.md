@@ -66,6 +66,18 @@ anynet version
 
 🚧 Progetto in fase iniziale. Disponibile: `scan` (porte TCP). In arrivo: `discover`, `ping`, `trace`, `dns`.
 
+## Aggiornamenti automatici
+
+Anynet controlla da solo, all'avvio e poi ogni 6 ore, se su [GitHub Releases](https://github.com/AirGVN/anynet/releases) c'è una versione più nuova. Se c'è mostra un popup **Aggiornamento disponibile**: con **Aggiorna ora** scarica il nuovo `Anynet.exe`, ne verifica l'impronta SHA-256, prende il posto di quello in uso e riavvia Anynet. Nella cartella resta sempre un solo `Anynet.exe`. In basso a destra ci sono la versione in uso e il pulsante **Cerca aggiornamenti**.
+
+Per pubblicare una nuova versione basta creare un tag: il workflow `.github/workflows/release.yml` compila `Anynet.exe` e crea la release.
+
+```sh
+git tag v0.4.0 && git push origin v0.4.0
+```
+
+Le build locali senza versione (`dev`) non cercano aggiornamenti da sole; per incorporare una versione: `-ldflags "-X main.versione=v0.4.0"`.
+
 ## Licenza
 
-Da definire (vedi [LICENSE](LICENSE)).
+[PolyForm Noncommercial 1.0.0](LICENSE): puoi usare, studiare e modificare Anynet liberamente per scopi non commerciali, ma non venderlo né usarlo a fini commerciali (nemmeno nelle versioni modificate), e devi sempre mantenere la licenza e la riga `Required Notice` con il credito all'autore.
