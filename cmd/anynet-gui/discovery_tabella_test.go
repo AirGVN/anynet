@@ -18,15 +18,15 @@ import (
 func esempioDispositivi() []discovery.Dispositivo {
 	mac := func(s string) net.HardwareAddr { m, _ := net.ParseMAC(s); return m }
 	d := []discovery.Dispositivo{
-		{IP: net.IPv4(192, 168, 1, 164).To4(), Nome: "SEC-TRAMONTANI.securcom.it", MAC: mac("68:7A:64:B7:C1:40"), Questo: true,
+		{IP: net.IPv4(192, 168, 1, 164).To4(), Nome: "PC-UFFICIO.esempio.lan", MAC: mac("68:7A:64:11:22:33"), Questo: true,
 			Servizi: []discovery.Servizio{{Porta: 445, Nome: "Cartelle condivise (SMB)"}, {Porta: 3389, Nome: "Desktop remoto (RDP)"}}},
-		{IP: net.IPv4(192, 168, 1, 1).To4(), Nome: "AGGPON_2024.homenet.telecomitalia.it", MAC: mac("90:EC:77:3B:38:7B"),
+		{IP: net.IPv4(192, 168, 1, 1).To4(), Nome: "Gateway.casa.lan", MAC: mac("90:EC:77:12:34:56"),
 			Servizi: []discovery.Servizio{{Porta: 80, Nome: "Sito web (HTTP)", URL: "http://192.168.1.1"}, {Porta: 443, Nome: "Sito web (HTTPS)", URL: "https://192.168.1.1"}}},
-		{IP: net.IPv4(192, 168, 1, 33).To4(), Nome: "PC-2021156", MAC: mac("BC:AD:28:0D:0B:A3"),
+		{IP: net.IPv4(192, 168, 1, 33).To4(), Nome: "Telecamera-01", MAC: mac("BC:AD:28:AB:CD:01"),
 			Servizi: []discovery.Servizio{{Porta: 554, Nome: "Video (RTSP)"}}},
-		{IP: net.IPv4(192, 168, 1, 112).To4(), Nome: "iPhonedaddalena.home", MAC: mac("08:91:15:74:73:CF")},
-		{IP: net.IPv4(192, 168, 1, 150).To4(), MAC: mac("1A:68:CB:07:15:E1")},
-		{IP: net.IPv4(192, 168, 1, 183).To4(), MAC: mac("98:DA:C4:A2:BD:EA")},
+		{IP: net.IPv4(192, 168, 1, 112).To4(), Nome: "iPhone-di-Mario.home", MAC: mac("08:91:15:44:55:66")},
+		{IP: net.IPv4(192, 168, 1, 150).To4(), MAC: mac("1A:2B:3C:4D:5E:6F")},
+		{IP: net.IPv4(192, 168, 1, 183).To4(), MAC: mac("98:DA:C4:10:20:30")},
 	}
 	for i := range d {
 		d[i].Produttore = oui.Produttore(d[i].MAC)
@@ -58,7 +58,7 @@ func TestTabellaDiscovery(t *testing.T) {
 	}
 	// Ordine per nome: quelli senza nome in fondo.
 	tab.ordina(1)
-	if n := tab.disp[0].Nome; n != "AGGPON_2024.homenet.telecomitalia.it" || tab.disp[5].Nome != "" {
+	if n := tab.disp[0].Nome; n != "Gateway.casa.lan" || tab.disp[5].Nome != "" {
 		t.Fatalf("ordine per nome errato: %q", n)
 	}
 	tab.ordina(2)

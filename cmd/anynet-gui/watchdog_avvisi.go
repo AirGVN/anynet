@@ -158,7 +158,7 @@ func mostraAvvisi(a fyne.App, w fyne.Window) {
 
 	// HTTP
 	httpOn := spunta("Chiama un indirizzo web (GET)", c.http)
-	allarme := campo(c.httpAllarme, "es. http://192.168.2.97/ZONES/5/ALARM")
+	allarme := campo(c.httpAllarme, "es. http://192.168.1.50/allarme?zona=5")
 	ripristino := campo(c.httpRipristino, "facoltativo, chiamato quando torna (se attivo nell'ingranaggio)")
 
 	// Telegram

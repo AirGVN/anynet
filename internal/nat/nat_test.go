@@ -48,7 +48,7 @@ func TestAnalizza(t *testing.T) {
 		{"un solo salto", Dati{IPPubblico: pub, Hop: hops("93.1.2.3")}, NienteCGNAT},
 		{"un solo salto anche se UPnP dice altro", Dati{IPPubblico: pub, IPWAN: ip("10.0.0.2"), Hop: hops("93.1.2.3")}, NienteCGNAT},
 		{"due salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "93.1.2.3")}, DoppioNAT},
-		{"due salti, PC con Tailscale", Dati{IPPubblico: pub, IPLocali: []net.IP{ip("100.83.110.55"), ip("192.168.110.10")}, Hop: hops("192.168.110.1", "93.1.2.3")}, DoppioNAT},
+		{"due salti, PC con Tailscale", Dati{IPPubblico: pub, IPLocali: []net.IP{ip("100.101.102.103"), ip("192.168.50.10")}, Hop: hops("192.168.50.1", "93.1.2.3")}, DoppioNAT},
 		{"molti salti", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "10.1.1.1", "*", "93.1.2.3")}, CGNAT},
 		{"salti con 100.64", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "100.65.0.1")}, CGNAT},
 		{"esce di casa e non torna", Dati{IPPubblico: pub, Hop: hops("192.168.1.1", "*", "*")}, CGNAT},
@@ -86,9 +86,9 @@ func TestUPnP(t *testing.T) {
 	if err != nil || ctrl != "http://192.168.1.1:5000/ctl/IPConn" || tipo != "urn:schemas-upnp-org:service:WANIPConnection:1" {
 		t.Fatalf("servizio WAN: %q %q %v", ctrl, tipo, err)
 	}
-	risp := `<s:Envelope><s:Body><u:GetExternalIPAddressResponse><NewExternalIPAddress>100.72.4.9</NewExternalIPAddress></u:GetExternalIPAddressResponse></s:Body></s:Envelope>`
+	risp := `<s:Envelope><s:Body><u:GetExternalIPAddressResponse><NewExternalIPAddress>100.64.12.34</NewExternalIPAddress></u:GetExternalIPAddressResponse></s:Body></s:Envelope>`
 	got, err := leggiIPEsterno([]byte(risp))
-	if err != nil || !got.Equal(ip("100.72.4.9")) {
+	if err != nil || !got.Equal(ip("100.64.12.34")) {
 		t.Fatalf("IP esterno: %v %v", got, err)
 	}
 	if loc := leggiLocation([]byte("HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:5000/rootDesc.xml\r\n\r\n")); loc != "http://192.168.1.1:5000/rootDesc.xml" {
@@ -97,13 +97,13 @@ func TestUPnP(t *testing.T) {
 }
 
 func TestDoppioNATInCasa(t *testing.T) {
-	h := hops("192.168.110.1", "2.239.139.86")
+	h := hops("192.168.50.1", "203.0.113.7")
 	h[1].Tempo = time.Millisecond
-	v := Analizza(Dati{IPPubblico: ip("2.239.139.86"), Hop: h})
+	v := Analizza(Dati{IPPubblico: ip("203.0.113.7"), Hop: h})
 	if v.Esito != DoppioNAT || v.Titolo != "Doppio NAT in casa, non CGNAT" {
 		t.Fatalf("verdetto: %+v", v)
 	}
-	if DescriviIPLocale(ip("100.83.110.55")) != "100.83.110.55 (VPN, es. Tailscale)" {
+	if DescriviIPLocale(ip("100.101.102.103")) != "100.101.102.103 (VPN, es. Tailscale)" {
 		t.Fatal("IP Tailscale non etichettato")
 	}
 }
