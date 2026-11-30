@@ -85,7 +85,7 @@ func nuovoTestPorte(a fyne.App, w fyne.Window) *testPorte {
 	for i, s := range insiemi {
 		nomi[i] = s.nome
 	}
-	scelta := widget.NewSelect(nomi, nil)
+	scelta := nuovoMenu(nomi, nil)
 	scelta.SetSelectedIndex(0)
 	protocollo := widget.NewRadioGroup([]string{"TCP", "UDP", "TCP e UDP"}, nil)
 	protocollo.Horizontal = true

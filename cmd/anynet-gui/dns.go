@@ -28,7 +28,7 @@ func schedaDNS(a fyne.App, w fyne.Window) fyne.CanvasObject {
 
 	nome := widget.NewEntry()
 	nome.SetPlaceHolder("Nome di dominio, es. google.com (o un IP per il nome inverso)")
-	tipo := widget.NewSelect(tipiDNS, nil)
+	tipo := nuovoMenu(tipiDNS, nil)
 	tipo.SetSelected("Tutti")
 	server := widget.NewEntry()
 	server.SetPlaceHolder("Server DNS (vuoto = quello del PC), es. 1.1.1.1")

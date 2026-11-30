@@ -56,7 +56,6 @@ func schedaNAT(a fyne.App, w fyne.Window) fyne.CanvasObject {
 			fyne.CurrentApp().Clipboard().SetContent(t)
 		}
 	})
-	copia.Importance = widget.LowImportance
 	indirizzi := container.New(layout.NewFormLayout(),
 		widget.NewLabel("IP pubblico"), container.NewHBox(valPubblico, copia),
 		widget.NewLabel("IPv6"), valIPv6,
