@@ -242,6 +242,5 @@ func barraVersione(ag *aggiornamenti) fyne.CanvasObject {
 	b := widget.NewButtonWithIcon("Cerca aggiornamenti", theme.DownloadIcon(), func() {
 		go ag.controlla(true)
 	})
-	b.Importance = widget.LowImportance
 	return container.NewHBox(v, b)
 }

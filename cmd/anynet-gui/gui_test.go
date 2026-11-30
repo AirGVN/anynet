@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,12 +13,17 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 )
 
 // TestCostruisci verifica che tutte le schede si costruiscano; con
 // ANYNET_SCREENSHOT=cartella salva anche un'immagine di ogni scheda.
 func TestCostruisci(t *testing.T) {
 	a := test.NewApp()
+	if tema := os.Getenv("ANYNET_TEMA"); tema != "" {
+		a.Preferences().SetString(chiaveTema, tema)
+		applicaTema(a)
+	}
 	w := test.NewWindow(nil)
 	w.Resize(fyne.NewSize(900, 720))
 	w.SetContent(costruisci(a, w, &aggiornamenti{a: a, w: w}))
@@ -95,5 +102,45 @@ func TestPulisciNote(t *testing.T) {
 	in := "## What's Changed\r\n* Schede Traceroute e DNS by @AirGVN in https://github.com/AirGVN/anynet/pull/10\r\n\r\n\r\n**Full Changelog**: https://x"
 	if got, atteso := pulisciNote(in), "• Schede Traceroute e DNS"; got != atteso {
 		t.Errorf("pulisciNote = %q, atteso %q", got, atteso)
+	}
+}
+
+// TestTemi controlla che in entrambi i temi pulsanti, campi e testo si
+// distinguano bene dallo sfondo.
+func TestTemi(t *testing.T) {
+	lum := func(c color.Color) float64 {
+		r, g, b, _ := c.RGBA()
+		f := func(v uint32) float64 {
+			x := float64(v) / 0xffff
+			if x <= 0.03928 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*f(r) + 0.7152*f(g) + 0.0722*f(b)
+	}
+	contrasto := func(a, b color.Color) float64 {
+		la, lb := lum(a), lum(b)
+		return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+	}
+	for _, scelta := range []string{temaScuro, temaChiaro} {
+		th := nuovoTema(scelta)
+		sf := th.Color(theme.ColorNameBackground, theme.VariantDark)
+		for _, c := range []struct {
+			nome fyne.ThemeColorName
+			min  float64
+		}{
+			{theme.ColorNameForeground, 12},
+			{theme.ColorNameButton, 1.5},
+			{theme.ColorNameInputBorder, 3},
+			{theme.ColorNamePlaceHolder, 4.5},
+		} {
+			if k := contrasto(sf, th.Color(c.nome, theme.VariantDark)); k < c.min {
+				t.Errorf("%s: contrasto %s/sfondo %.2f, minimo %.1f", scelta, c.nome, k, c.min)
+			}
+		}
+	}
+	if nuovoTema(temaChiaro).Color(theme.ColorNameBackground, theme.VariantDark) == nuovoTema(temaScuro).Color(theme.ColorNameBackground, theme.VariantLight) {
+		t.Error("chiaro e scuro devono forzare la variante")
 	}
 }
